@@ -13,10 +13,15 @@
   button { width: 100%; font-size: 18px; padding: 12px; margin-top: 16px; }
   .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-top: 12px; }
   .meta { color: #666; font-size: 13px; }
+  .checked { color: #0a7d33; font-size: 14px; margin-top: 8px; }
   #status, #masterStatus { margin-top: 12px; color: #666; }
   .master-row { display: flex; align-items: center; gap: 8px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
   .master-row span { flex: 1; }
   .master-row button { width: auto; font-size: 14px; padding: 6px 12px; margin-top: 0; }
+  .check-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .check-row select { flex: 1; }
+  .check-row button, .small-btn { width: auto; font-size: 14px; padding: 8px 12px; margin-top: 8px; }
+  .check-row button { margin-top: 0; }
 </style>
 </head>
 <body>
@@ -84,8 +89,54 @@
       const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
       return '<div class="card"><div>' + escapeHtml(row.content || "") + '</div>'
         + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
-        + escapeHtml(row.target || "") + ' ／ ' + when + '</div></div>';
+        + escapeHtml(row.target || "") + ' ／ ' + when + '</div>'
+        + checkSection(row) + '</div>';
     }).join("");
+    list.querySelectorAll("button[data-check]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = btn.getAttribute("data-check");
+        const sel = list.querySelector('select[data-checkby="' + id + '"]');
+        const by = sel ? sel.value : "";
+        if (!by) { status.textContent = "確認する人を選んでください。"; return; }
+        const { error } = await db
+          .from("handovers")
+          .update({ checked_by: by, checked_at: new Date().toISOString() })
+          .eq("id", id);
+        if (error) { status.textContent = "確認失敗: " + error.message; return; }
+        status.textContent = "確認しました：" + by;
+        load();
+      });
+    });
+    list.querySelectorAll("button[data-uncheck]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = btn.getAttribute("data-uncheck");
+        const { error } = await db
+          .from("handovers")
+          .update({ checked_by: null, checked_at: null })
+          .eq("id", id);
+        if (error) { status.textContent = "取消失敗: " + error.message; return; }
+        status.textContent = "確認を取り消しました。";
+        load();
+      });
+    });
+  }
+
+  function checkSection(row) {
+    if (row.checked_by) {
+      const when = row.checked_at ? new Date(row.checked_at).toLocaleString("ja-JP") : "";
+      return '<div class="checked">✓ 確認済み：' + escapeHtml(row.checked_by)
+        + '（' + when + '）</div>'
+        + '<button type="button" class="small-btn" data-uncheck="' + row.id + '">確認を取り消す</button>';
+    }
+    const staffOpts = mastersCache
+      .filter(function (m) { return m.category === "staff"; })
+      .map(function (m) {
+        return '<option' + (m.name === "じゃお" ? ' selected' : '') + '>'
+          + escapeHtml(m.name) + '</option>';
+      }).join("");
+    return '<div class="check-row"><select data-checkby="' + row.id + '">'
+      + staffOpts + '</select>'
+      + '<button type="button" data-check="' + row.id + '">確認しました</button></div>';
   }
 
   async function loadMasters() {
@@ -128,7 +179,8 @@
         const { error } = await db.from("masters").delete().eq("id", id);
         if (error) { masterStatus.textContent = "削除失敗: " + error.message; return; }
         masterStatus.textContent = "削除しました：" + name;
-        loadMasters();
+        await loadMasters();
+        load();
       });
     });
   }
@@ -174,11 +226,14 @@
     if (error) { masterStatus.textContent = "追加失敗: " + error.message; return; }
     masterStatus.textContent = "追加しました：" + name;
     document.getElementById("masterName").value = "";
-    loadMasters();
+    await loadMasters();
+    load();
   });
 
-  loadMasters();
-  load();
+  (async function () {
+    await loadMasters();
+    load();
+  })();
 </script>
 </body>
 </html>
