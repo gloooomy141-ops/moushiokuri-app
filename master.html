@@ -15,9 +15,13 @@
   .master-row span { flex: 1; }
   .master-row button { width: auto; font-size: 14px; padding: 6px 12px; margin-top: 0; }
   .nav { margin-bottom: 16px; }
+  .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .topbar span { flex: 1; font-size: 13px; color: #666; }
+  .topbar button { width: auto; font-size: 13px; padding: 6px 12px; margin-top: 0; }
 </style>
 </head>
 <body>
+<div class="topbar"><span id="userInfo"></span><button id="logoutBtn" type="button">ログアウト</button></div>
 <p class="nav"><a href="index.html">← 申し送りへ戻る</a></p>
 <h1>マスタ管理（ダミーデータのみ）</h1>
 
@@ -46,6 +50,18 @@
   const masterStatus = document.getElementById("masterStatus");
   const masterList = document.getElementById("masterList");
   let mastersCache = [];
+
+  async function requireLogin() {
+    const { data } = await db.auth.getSession();
+    if (!data.session) { location.href = "login.html"; return false; }
+    document.getElementById("userInfo").textContent = "ログイン中：" + (data.session.user.email || "");
+    return true;
+  }
+
+  document.getElementById("logoutBtn").addEventListener("click", async function () {
+    await db.auth.signOut();
+    location.href = "login.html";
+  });
 
   async function loadMasters() {
     const { data, error } = await db
@@ -101,7 +117,10 @@
     loadMasters();
   });
 
-  loadMasters();
+  (async function () {
+    if (!(await requireLogin())) return;
+    loadMasters();
+  })();
 </script>
 </body>
 </html>
