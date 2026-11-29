@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>申し送り練習</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; }
+  label { display: block; margin-top: 12px; font-weight: bold; }
+  input, select, textarea { width: 100%; font-size: 16px; padding: 10px; margin-top: 4px; box-sizing: border-box; }
+  button { width: 100%; font-size: 18px; padding: 12px; margin-top: 16px; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  .meta { color: #666; font-size: 13px; }
+  #status { margin-top: 12px; color: #666; }
+</style>
+</head>
+<body>
+<h1>申し送り練習（ダミーデータのみ）</h1>
+
+<form id="form">
+  <label>書いた人
+    <input id="author" value="じゃお">
+  </label>
+  <label>対象
+    <select id="target">
+      <option>全館共通</option>
+    </select>
+  </label>
+  <label>内容
+    <textarea id="content" rows="3" placeholder="テスト申し送り"></textarea>
+  </label>
+  <button type="submit">申し送りを入れる</button>
+</form>
+<p id="status"></p>
+
+<h2>一覧</h2>
+<div id="list">読み込み中…</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // ▼ ここだけ自分の値に書き換える（Supabaseの Settings → API からコピー）
+  // publishable / anon key だけを使うこと。service_role キーは絶対に書かない。
+  const SUPABASE_URL = "https://YOUR-PROJECT.supabase.co";
+  const SUPABASE_ANON_KEY = "YOUR-ANON-KEY";
+
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const status = document.getElementById("status");
+  const list = document.getElementById("list");
+
+  async function load() {
+    const { data, error } = await supabase
+      .from("handovers")
+      .select("*")
+      .order("id", { ascending: false });
+    if (error) { list.textContent = "読み込み失敗: " + error.message; return; }
+    if (!data.length) { list.textContent = "まだ申し送りがありません。"; return; }
+    list.innerHTML = data.map(function (row) {
+      const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
+      return '<div class="card"><div>' + escapeHtml(row.content || "") + '</div>'
+        + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
+        + escapeHtml(row.target || "") + ' ／ ' + when + '</div></div>';
+    }).join("");
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  document.getElementById("form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const author = document.getElementById("author").value.trim();
+    const target = document.getElementById("target").value;
+    const content = document.getElementById("content").value.trim();
+    if (!content) { status.textContent = "内容を入れてください。"; return; }
+    status.textContent = "保存中…";
+    const { error } = await supabase
+      .from("handovers")
+      .insert({ author: author, target: target, content: content });
+    if (error) { status.textContent = "保存失敗: " + error.message; return; }
+    status.textContent = "保存しました。";
+    document.getElementById("content").value = "";
+    load();
+  });
+
+  load();
+</script>
+</body>
+</html>
