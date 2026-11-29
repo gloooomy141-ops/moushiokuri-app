@@ -1,1 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ログイン｜申し送り練習</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; }
+  label { display: block; margin-top: 12px; font-weight: bold; }
+  input { width: 100%; font-size: 16px; padding: 10px; margin-top: 4px; box-sizing: border-box; }
+  button { width: 100%; font-size: 18px; padding: 12px; margin-top: 16px; }
+  #msg { margin-top: 12px; color: #c00; }
+</style>
+</head>
+<body>
+<h1>ログイン（申し送り練習）</h1>
 
+<form id="loginForm">
+  <label>メールアドレス
+    <input id="email" type="email" autocomplete="username" placeholder="gloooomy141+jao@gmail.com">
+  </label>
+  <label>パスワード
+    <input id="password" type="password" autocomplete="current-password">
+  </label>
+  <button type="submit">ログイン</button>
+</form>
+<p id="msg"></p>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // publishable / anon key だけを使うこと。service_role キーは絶対に書かない。
+  const SUPABASE_URL = "https://ujusnnxdtjfzdrbfnlbe.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_CvtgujkVFgaA0S--Ma_Cng_p68a4vBv";
+
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const msg = document.getElementById("msg");
+
+  (async function () {
+    const { data } = await db.auth.getSession();
+    if (data.session) location.href = "index.html";
+  })();
+
+  document.getElementById("loginForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    msg.textContent = "ログイン中…";
+    const { error } = await db.auth.signInWithPassword({ email: email, password: password });
+    if (error) {
+      msg.textContent = "ログインできませんでした。メールとパスワードを確認してください。（" + error.message + "）";
+      return;
+    }
+    location.href = "index.html";
+  });
+</script>
+</body>
+</html>
