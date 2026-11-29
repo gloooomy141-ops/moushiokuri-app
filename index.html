@@ -7,12 +7,16 @@
 <style>
   body { font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 20px; }
+  h2 { margin-top: 32px; }
   label { display: block; margin-top: 12px; font-weight: bold; }
   input, select, textarea { width: 100%; font-size: 16px; padding: 10px; margin-top: 4px; box-sizing: border-box; }
   button { width: 100%; font-size: 18px; padding: 12px; margin-top: 16px; }
   .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-top: 12px; }
   .meta { color: #666; font-size: 13px; }
-  #status { margin-top: 12px; color: #666; }
+  #status, #masterStatus { margin-top: 12px; color: #666; }
+  .master-row { display: flex; align-items: center; gap: 8px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+  .master-row span { flex: 1; }
+  .master-row button { width: auto; font-size: 14px; padding: 6px 12px; margin-top: 0; }
 </style>
 </head>
 <body>
@@ -20,7 +24,9 @@
 
 <form id="form">
   <label>書いた人
-    <input id="author" value="じゃお">
+    <select id="author">
+      <option>じゃお</option>
+    </select>
   </label>
   <label>対象
     <select id="target">
@@ -37,6 +43,22 @@
 <h2>一覧</h2>
 <div id="list">読み込み中…</div>
 
+<h2>マスタ管理</h2>
+<form id="masterForm">
+  <label>種類
+    <select id="masterCategory">
+      <option value="staff">職員</option>
+      <option value="target">対象</option>
+    </select>
+  </label>
+  <label>名前
+    <input id="masterName" placeholder="例：403 ダミー高橋">
+  </label>
+  <button type="submit">マスタに追加</button>
+</form>
+<p id="masterStatus"></p>
+<div id="masterList">読み込み中…</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
   // ▼ ここだけ自分の値に書き換える（Supabaseの Settings → API からコピー）
@@ -47,6 +69,9 @@
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const status = document.getElementById("status");
   const list = document.getElementById("list");
+  const masterStatus = document.getElementById("masterStatus");
+  const masterList = document.getElementById("masterList");
+  let mastersCache = [];
 
   async function load() {
     const { data, error } = await db
@@ -63,6 +88,57 @@
     }).join("");
   }
 
+  async function loadMasters() {
+    const { data, error } = await db
+      .from("masters")
+      .select("*")
+      .order("sort", { ascending: true })
+      .order("id", { ascending: true });
+    if (error) { masterList.textContent = "マスタ読み込み失敗: " + error.message; return; }
+    mastersCache = data;
+    const staff = data.filter(function (m) { return m.category === "staff"; });
+    const targets = data.filter(function (m) { return m.category === "target"; });
+
+    const authorSel = document.getElementById("author");
+    const prevAuthor = authorSel.value;
+    authorSel.innerHTML = staff.map(function (m) {
+      return '<option>' + escapeHtml(m.name) + '</option>';
+    }).join("");
+    if (staff.some(function (m) { return m.name === prevAuthor; })) authorSel.value = prevAuthor;
+
+    const targetSel = document.getElementById("target");
+    const prevTarget = targetSel.value;
+    targetSel.innerHTML = targets.map(function (m) {
+      return '<option>' + escapeHtml(m.name) + '</option>';
+    }).join("");
+    if (targets.some(function (m) { return m.name === prevTarget; })) {
+      targetSel.value = prevTarget;
+    } else if (targets.some(function (m) { return m.name === "全館共通"; })) {
+      targetSel.value = "全館共通";
+    }
+
+    masterList.innerHTML =
+      '<h3>職員</h3>' + staff.map(masterRow).join("")
+      + '<h3>対象</h3>' + targets.map(masterRow).join("");
+    masterList.querySelectorAll("button[data-del]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = btn.getAttribute("data-del");
+        const name = btn.getAttribute("data-name");
+        if (!confirm("マスタから削除しますか？：" + name)) return;
+        const { error } = await db.from("masters").delete().eq("id", id);
+        if (error) { masterStatus.textContent = "削除失敗: " + error.message; return; }
+        masterStatus.textContent = "削除しました：" + name;
+        loadMasters();
+      });
+    });
+  }
+
+  function masterRow(m) {
+    return '<div class="master-row"><span>' + escapeHtml(m.name) + '</span>'
+      + '<button type="button" data-del="' + m.id + '" data-name="'
+      + escapeHtml(m.name) + '">削除</button></div>';
+  }
+
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -71,7 +147,7 @@
 
   document.getElementById("form").addEventListener("submit", async function (e) {
     e.preventDefault();
-    const author = document.getElementById("author").value.trim();
+    const author = document.getElementById("author").value;
     const target = document.getElementById("target").value;
     const content = document.getElementById("content").value.trim();
     if (!content) { status.textContent = "内容を入れてください。"; return; }
@@ -85,6 +161,23 @@
     load();
   });
 
+  document.getElementById("masterForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const category = document.getElementById("masterCategory").value;
+    const name = document.getElementById("masterName").value.trim();
+    if (!name) { masterStatus.textContent = "名前を入れてください。"; return; }
+    const sort = mastersCache.filter(function (m) { return m.category === category; }).length + 1;
+    masterStatus.textContent = "追加中…";
+    const { error } = await db
+      .from("masters")
+      .insert({ category: category, name: name, sort: sort });
+    if (error) { masterStatus.textContent = "追加失敗: " + error.message; return; }
+    masterStatus.textContent = "追加しました：" + name;
+    document.getElementById("masterName").value = "";
+    loadMasters();
+  });
+
+  loadMasters();
   load();
 </script>
 </body>
