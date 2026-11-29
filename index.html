@@ -44,12 +44,12 @@
   const SUPABASE_URL = "https://ujusnnxdtjfzdrbfnlbe.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_CvtgujkVFgaA0S--Ma_Cng_p68a4vBv";
 
-  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const status = document.getElementById("status");
   const list = document.getElementById("list");
 
   async function load() {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from("handovers")
       .select("*")
       .order("id", { ascending: false });
@@ -76,7 +76,7 @@
     const content = document.getElementById("content").value.trim();
     if (!content) { status.textContent = "内容を入れてください。"; return; }
     status.textContent = "保存中…";
-    const { error } = await supabase
+    const { error } = await db
       .from("handovers")
       .insert({ author: author, target: target, content: content });
     if (error) { status.textContent = "保存失敗: " + error.message; return; }
