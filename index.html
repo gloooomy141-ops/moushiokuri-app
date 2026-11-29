@@ -14,14 +14,12 @@
   .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-top: 12px; }
   .meta { color: #666; font-size: 13px; }
   .checked { color: #0a7d33; font-size: 14px; margin-top: 8px; }
-  #status, #masterStatus { margin-top: 12px; color: #666; }
-  .master-row { display: flex; align-items: center; gap: 8px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
-  .master-row span { flex: 1; }
-  .master-row button { width: auto; font-size: 14px; padding: 6px 12px; margin-top: 0; }
+  #status { margin-top: 12px; color: #666; }
   .check-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .check-row select { flex: 1; }
   .check-row button, .small-btn { width: auto; font-size: 14px; padding: 8px 12px; margin-top: 8px; }
   .check-row button { margin-top: 0; }
+  .nav { margin-top: 32px; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -48,21 +46,7 @@
 <h2>一覧</h2>
 <div id="list">読み込み中…</div>
 
-<h2>マスタ管理</h2>
-<form id="masterForm">
-  <label>種類
-    <select id="masterCategory">
-      <option value="staff">職員</option>
-      <option value="target">対象</option>
-    </select>
-  </label>
-  <label>名前
-    <input id="masterName" placeholder="例：403 ダミー高橋">
-  </label>
-  <button type="submit">マスタに追加</button>
-</form>
-<p id="masterStatus"></p>
-<div id="masterList">読み込み中…</div>
+<p class="nav"><a href="master.html">マスタ管理画面へ →</a></p>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -74,8 +58,6 @@
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const status = document.getElementById("status");
   const list = document.getElementById("list");
-  const masterStatus = document.getElementById("masterStatus");
-  const masterList = document.getElementById("masterList");
   let mastersCache = [];
 
   async function load() {
@@ -145,7 +127,7 @@
       .select("*")
       .order("sort", { ascending: true })
       .order("id", { ascending: true });
-    if (error) { masterList.textContent = "マスタ読み込み失敗: " + error.message; return; }
+    if (error) { return; }
     mastersCache = data;
     const staff = data.filter(function (m) { return m.category === "staff"; });
     const targets = data.filter(function (m) { return m.category === "target"; });
@@ -167,28 +149,6 @@
     } else if (targets.some(function (m) { return m.name === "全館共通"; })) {
       targetSel.value = "全館共通";
     }
-
-    masterList.innerHTML =
-      '<h3>職員</h3>' + staff.map(masterRow).join("")
-      + '<h3>対象</h3>' + targets.map(masterRow).join("");
-    masterList.querySelectorAll("button[data-del]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        const id = btn.getAttribute("data-del");
-        const name = btn.getAttribute("data-name");
-        if (!confirm("マスタから削除しますか？：" + name)) return;
-        const { error } = await db.from("masters").delete().eq("id", id);
-        if (error) { masterStatus.textContent = "削除失敗: " + error.message; return; }
-        masterStatus.textContent = "削除しました：" + name;
-        await loadMasters();
-        load();
-      });
-    });
-  }
-
-  function masterRow(m) {
-    return '<div class="master-row"><span>' + escapeHtml(m.name) + '</span>'
-      + '<button type="button" data-del="' + m.id + '" data-name="'
-      + escapeHtml(m.name) + '">削除</button></div>';
   }
 
   function escapeHtml(s) {
@@ -210,23 +170,6 @@
     if (error) { status.textContent = "保存失敗: " + error.message; return; }
     status.textContent = "保存しました。";
     document.getElementById("content").value = "";
-    load();
-  });
-
-  document.getElementById("masterForm").addEventListener("submit", async function (e) {
-    e.preventDefault();
-    const category = document.getElementById("masterCategory").value;
-    const name = document.getElementById("masterName").value.trim();
-    if (!name) { masterStatus.textContent = "名前を入れてください。"; return; }
-    const sort = mastersCache.filter(function (m) { return m.category === category; }).length + 1;
-    masterStatus.textContent = "追加中…";
-    const { error } = await db
-      .from("masters")
-      .insert({ category: category, name: name, sort: sort });
-    if (error) { masterStatus.textContent = "追加失敗: " + error.message; return; }
-    masterStatus.textContent = "追加しました：" + name;
-    document.getElementById("masterName").value = "";
-    await loadMasters();
     load();
   });
 
