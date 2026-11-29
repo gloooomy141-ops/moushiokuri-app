@@ -20,9 +20,13 @@
   .check-row button, .small-btn { width: auto; font-size: 14px; padding: 8px 12px; margin-top: 8px; }
   .check-row button { margin-top: 0; }
   .nav { margin-top: 32px; font-size: 16px; }
+  .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .topbar span { flex: 1; font-size: 13px; color: #666; }
+  .topbar button { width: auto; font-size: 13px; padding: 6px 12px; margin-top: 0; }
 </style>
 </head>
 <body>
+<div class="topbar"><span id="userInfo"></span><button id="logoutBtn" type="button">ログアウト</button></div>
 <h1>申し送り練習（ダミーデータのみ）</h1>
 
 <form id="form">
@@ -59,6 +63,22 @@
   const status = document.getElementById("status");
   const list = document.getElementById("list");
   let mastersCache = [];
+  let currentName = "じゃお";
+
+  async function requireLogin() {
+    const { data } = await db.auth.getSession();
+    if (!data.session) { location.href = "login.html"; return false; }
+    const email = data.session.user.email || "";
+    document.getElementById("userInfo").textContent = "ログイン中：" + email;
+    const tag = (email.split("@")[0].split("+")[1] || "").toLowerCase();
+    currentName = (tag === "tanaka") ? "ダミー田中" : "じゃお";
+    return true;
+  }
+
+  document.getElementById("logoutBtn").addEventListener("click", async function () {
+    await db.auth.signOut();
+    location.href = "login.html";
+  });
 
   async function load() {
     const { data, error } = await db
@@ -113,7 +133,7 @@
     const staffOpts = mastersCache
       .filter(function (m) { return m.category === "staff"; })
       .map(function (m) {
-        return '<option' + (m.name === "じゃお" ? ' selected' : '') + '>'
+        return '<option' + (m.name === currentName ? ' selected' : '') + '>'
           + escapeHtml(m.name) + '</option>';
       }).join("");
     return '<div class="check-row"><select data-checkby="' + row.id + '">'
@@ -133,20 +153,18 @@
     const targets = data.filter(function (m) { return m.category === "target"; });
 
     const authorSel = document.getElementById("author");
-    const prevAuthor = authorSel.value;
     authorSel.innerHTML = staff.map(function (m) {
       return '<option>' + escapeHtml(m.name) + '</option>';
     }).join("");
-    if (staff.some(function (m) { return m.name === prevAuthor; })) authorSel.value = prevAuthor;
+    if (staff.some(function (m) { return m.name === currentName; })) {
+      authorSel.value = currentName;
+    }
 
     const targetSel = document.getElementById("target");
-    const prevTarget = targetSel.value;
     targetSel.innerHTML = targets.map(function (m) {
       return '<option>' + escapeHtml(m.name) + '</option>';
     }).join("");
-    if (targets.some(function (m) { return m.name === prevTarget; })) {
-      targetSel.value = prevTarget;
-    } else if (targets.some(function (m) { return m.name === "全館共通"; })) {
+    if (targets.some(function (m) { return m.name === "全館共通"; })) {
       targetSel.value = "全館共通";
     }
   }
@@ -174,6 +192,7 @@
   });
 
   (async function () {
+    if (!(await requireLogin())) return;
     await loadMasters();
     load();
   })();
