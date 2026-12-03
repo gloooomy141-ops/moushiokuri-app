@@ -99,9 +99,7 @@
     list.querySelectorAll("button[data-check]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const id = btn.getAttribute("data-check");
-        const sel = list.querySelector('select[data-checkby="' + id + '"]');
-        const by = sel ? sel.value : "";
-        if (!by) { status.textContent = "確認する人を選んでください。"; return; }
+        const by = currentName;
         const { error } = await db
           .from("handovers")
           .update({ checked_by: by, checked_at: new Date().toISOString() })
@@ -173,15 +171,8 @@
         + '（' + when + '）</div>'
         + '<button type="button" class="small-btn" data-uncheck="' + row.id + '">確認を取り消す</button>';
     }
-    const staffOpts = mastersCache
-      .filter(function (m) { return m.category === "staff"; })
-      .map(function (m) {
-        return '<option' + (m.name === currentName ? ' selected' : '') + '>'
-          + escapeHtml(m.name) + '</option>';
-      }).join("");
-    return '<div class="check-row"><select data-checkby="' + row.id + '">'
-      + staffOpts + '</select>'
-      + '<button type="button" data-check="' + row.id + '">確認しました</button></div>';
+    return '<div class="check-row">'
+      + '<button type="button" data-check="' + row.id + '">確認しました（' + escapeHtml(currentName) + '）</button></div>';
   }
 
   async function loadMasters() {
@@ -204,31 +195,4 @@
   }
 
   function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-
-  document.getElementById("form").addEventListener("submit", async function (e) {
-    e.preventDefault();
-    const target = document.getElementById("target").value;
-    const content = document.getElementById("content").value.trim();
-    if (!content) { status.textContent = "内容を入れてください。"; return; }
-    status.textContent = "保存中…";
-    const { error } = await db
-      .from("handovers")
-      .insert({ author: currentName, target: target, content: content, created_by: currentUserId });
-    if (error) { status.textContent = "保存失敗: " + error.message; return; }
-    status.textContent = "保存しました。";
-    document.getElementById("content").value = "";
-    load();
-  });
-
-  (async function () {
-    if (!(await requireLogin())) return;
-    await loadMasters();
-    load();
-  })();
-</script>
-</body>
-</html>
+    return String(s).replace(/[&<>"']/g, function
