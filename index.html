@@ -225,11 +225,17 @@
     const target = document.getElementById("target").value;
     const content = document.getElementById("content").value.trim();
     if (!content) { status.textContent = "内容を入れてください。"; return; }
-    status.textContent = "保存中…";
-    const { error } = await db
+        status.textContent = "保存中…";
+    const { data: ins, error } = await db
       .from("handovers")
-      .insert({ author: currentName, target: target, content: content, created_by: currentUserId });
+      .insert({ author: currentName, target: target, content: content, created_by: currentUserId })
+      .select("id")
+      .single();
     if (error) { status.textContent = "保存失敗: " + error.message; return; }
+    if (ins && ins.id) {
+      await db.from("confirmations")
+        .insert({ handover_id: ins.id, user_id: currentUserId, user_name: currentName });
+    }
     status.textContent = "保存しました。";
     document.getElementById("content").value = "";
     load();
