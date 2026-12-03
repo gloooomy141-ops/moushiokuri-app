@@ -14,6 +14,7 @@
   .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-top: 12px; }
   .meta { color: #666; font-size: 13px; }
   .checked { color: #0a7d33; font-size: 14px; margin-top: 8px; }
+  .unchecked { color: #b26a00; font-size: 14px; margin-top: 4px; }
   #status { margin-top: 12px; color: #666; }
   .check-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .check-row select { flex: 1; }
@@ -89,23 +90,29 @@
       .order("id", { ascending: false });
     if (error) { list.textContent = "読み込み失敗: " + error.message; return; }
     if (!data.length) { list.textContent = "まだ申し送りがありません。"; return; }
+    const confMap = {};
+    const confRes = await db.from("confirmations").select("*").order("created_at", { ascending: true });
+    if (!confRes.error && confRes.data) {
+      confRes.data.forEach(function (c) {
+        if (!confMap[c.handover_id]) confMap[c.handover_id] = [];
+        confMap[c.handover_id].push(c);
+      });
+    }
     list.innerHTML = data.map(function (row) {
       const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
       return '<div class="card"><div data-content="' + row.id + '">' + escapeHtml(row.content || "") + '</div>'
         + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
-        + escapeHtml(row.target || "") + ' ／ ' + when + '</div>'
-        + checkSection(row) + ownerControls(row) + '</div>';
+        + escapeHtml(row.target || "") + ' ／ ' + when
+       + '</div>'
+        + checkSection(row, confMap[row.id] || []) + ownerControls(row) + '</div>';
     }).join("");
-    list.querySelectorAll("button[data-check]").forEach(function (btn) {
+    list.querySelectorAll("button[data-confirm]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
-        const id = btn.getAttribute("data-check");
-        const by = currentName;
-        const { error } = await db
-          .from("handovers")
-          .update({ checked_by: by, checked_at: new Date().toISOString() })
-          .eq("id", id);
+        const id = btn.getAttribute("data-confirm");
+        const { error } = await db.from("confirmations")
+          .insert({ handover_id: Number(id), user_id: currentUserId, user_name: currentName });
         if (error) { status.textContent = "確認失敗: " + error.message; return; }
-        status.textContent = "確認しました：" + by;
+        status.textContent = "確認しました：" + currentName;
         load();
       });
     });
@@ -142,18 +149,6 @@
         load();
       });
     });
-    list.querySelectorAll("button[data-uncheck]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        const id = btn.getAttribute("data-uncheck");
-        const { error } = await db
-          .from("handovers")
-          .update({ checked_by: null, checked_at: null })
-          .eq("id", id);
-        if (error) { status.textContent = "取消失敗: " + error.message; return; }
-        status.textContent = "確認を取り消しました。";
-        load();
-      });
-    });
   }
 
   function ownerControls(row) {
@@ -162,17 +157,29 @@
     return '<div class="check-row">'
       + '<button type="button" class="small-btn" data-edit="' + row.id + '">編集</button>'
       + '<button type="button" class="small-btn" data-delpost="' + row.id + '">削除</button></div>';
-  }
+      }
 
-  function checkSection(row) {
-    if (row.checked_by) {
-      const when = row.checked_at ? new Date(row.checked_at).toLocaleString("ja-JP") : "";
-      return '<div class="checked">✓ 確認済み：' + escapeHtml(row.checked_by)
-        + '（' + when + '）</div>'
-        + '<button type="button" class="small-btn" data-uncheck="' + row.id + '">確認を取り消す</button>';
+  function checkSection(row, confs) {
+    const staffNames = mastersCache
+      .filter(function (m) { return m.category === "staff"; })
+      .map(function (m) { return m.name; });
+    const doneNames = confs.map(function (c) { return c.user_name; });
+    const yetNames = staffNames.filter(function (n) { return doneNames.indexOf(n) === -1; });
+    const mine = confs.some(function (c) { return c.user_id === currentUserId; });
+    let html = "";
+    if (confs.length) {
+      html += '<div class="checked">✓ 確認（' + confs.length + '名）：'
+        + confs.map(function (c) { return escapeHtml(c.user_name); }).join("、") + '</div>';
     }
-    return '<div class="check-row">'
-      + '<button type="button" data-check="' + row.id + '">確認しました（' + escapeHtml(currentName) + '）</button></div>';
+    if (yetNames.length) {
+      html += '<div class="unchecked">未確認：'
+        + yetNames.map(function (n) { return escapeHtml(n); }).join("、") + '</div>';
+    }
+    if (!mine) {
+      html += '<div class="check-row">'
+        + '<button type="button" data-confirm="' + row.id + '">確認しました（' + escapeHtml(currentName) + '）</button></div>';
+    }
+    return html;
   }
 
   async function loadMasters() {
@@ -195,8 +202,7 @@
   }
 
   function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, function
- (c) {
+    return String(s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
