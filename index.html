@@ -196,3 +196,31 @@
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function
+ (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  document.getElementById("form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const target = document.getElementById("target").value;
+    const content = document.getElementById("content").value.trim();
+    if (!content) { status.textContent = "内容を入れてください。"; return; }
+    status.textContent = "保存中…";
+    const { error } = await db
+      .from("handovers")
+      .insert({ author: currentName, target: target, content: content, created_by: currentUserId });
+    if (error) { status.textContent = "保存失敗: " + error.message; return; }
+    status.textContent = "保存しました。";
+    document.getElementById("content").value = "";
+    load();
+  });
+
+  (async function () {
+    if (!(await requireLogin())) return;
+    await loadMasters();
+    load();
+  })();
+</script>
+</body>
+</html>
