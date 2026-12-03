@@ -58,6 +58,16 @@
     return true;
   }
 
+  async function requireAdmin() {
+    const { data: sessionData } = await db.auth.getSession();
+    const { data: prof } = await db.from("profiles").select("role").eq("id", sessionData.session.user.id).single();
+    if (!prof || prof.role !== "admin") {
+      document.body.innerHTML = '<p style="padding:16px">この画面は管理者（じゃお）だけが開けます。<br><a href="index.html">← 申し送りへ戻る</a></p>';
+      return false;
+    }
+    return true;
+  }
+
   document.getElementById("logoutBtn").addEventListener("click", async function () {
     await db.auth.signOut();
     location.href = "login.html";
@@ -119,6 +129,7 @@
 
   (async function () {
     if (!(await requireLogin())) return;
+    if (!(await requireAdmin())) return;
     loadMasters();
   })();
 </script>
