@@ -61,6 +61,7 @@
   let mastersCache = [];
   let currentName = "じゃお";
   let currentUserId = null;
+  let currentIsAdmin = false;
 
   async function requireLogin() {
     const { data } = await db.auth.getSession();
@@ -71,6 +72,8 @@
     currentName = (tag === "tanaka") ? "ダミー田中" : "じゃお";
     currentUserId = data.session.user.id;
     document.getElementById("authorName").textContent = currentName;
+    const { data: prof } = await db.from("profiles").select("role").eq("id", data.session.user.id).single();
+    currentIsAdmin = !!(prof && prof.role === "admin");
     return true;
   }
 
@@ -88,10 +91,10 @@
     if (!data.length) { list.textContent = "まだ申し送りがありません。"; return; }
     list.innerHTML = data.map(function (row) {
       const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
-      return '<div class="card"><div>' + escapeHtml(row.content || "") + '</div>'
+      return '<div class="card"><div data-content="' + row.id + '">' + escapeHtml(row.content || "") + '</div>'
         + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
         + escapeHtml(row.target || "") + ' ／ ' + when + '</div>'
-        + checkSection(row) + '</div>';
+        + checkSection(row) + ownerControls(row) + '</div>';
     }).join("");
     list.querySelectorAll("button[data-check]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
@@ -108,6 +111,39 @@
         load();
       });
     });
+    list.querySelectorAll("button[data-edit]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const id = btn.getAttribute("data-edit");
+        const box = list.querySelector('div[data-content="' + id + '"]');
+        if (!box) return;
+        const current = box.textContent;
+        box.innerHTML = '<textarea data-editbox="' + id + '" rows="3"></textarea>'
+          + '<div class="check-row"><button type="button" data-saveedit="' + id + '">保存</button>'
+          + '<button type="button" data-canceledit="' + id + '">キャンセル</button></div>';
+        const ta = box.querySelector("textarea");
+        ta.value = current;
+        ta.focus();
+        box.querySelector("button[data-saveedit]").addEventListener("click", async function () {
+          const val = ta.value.trim();
+          if (!val) { status.textContent = "内容を入れてください。"; return; }
+          const { error } = await db.from("handovers").update({ content: val }).eq("id", id);
+          if (error) { status.textContent = "編集失敗: " + error.message; return; }
+          status.textContent = "編集しました。";
+          load();
+        });
+        box.querySelector("button[data-canceledit]").addEventListener("click", function () { load(); });
+      });
+    });
+    list.querySelectorAll("button[data-delpost]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = btn.getAttribute("data-delpost");
+        if (!confirm("この申し送りを削除しますか？")) return;
+        const { error } = await db.from("handovers").delete().eq("id", id);
+        if (error) { status.textContent = "削除失敗: " + error.message; return; }
+        status.textContent = "削除しました。";
+        load();
+      });
+    });
     list.querySelectorAll("button[data-uncheck]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const id = btn.getAttribute("data-uncheck");
@@ -120,6 +156,14 @@
         load();
       });
     });
+  }
+
+  function ownerControls(row) {
+    const mine = !!(row.created_by && row.created_by === currentUserId);
+    if (!mine && !currentIsAdmin) return "";
+    return '<div class="check-row">'
+      + '<button type="button" class="small-btn" data-edit="' + row.id + '">編集</button>'
+      + '<button type="button" class="small-btn" data-delpost="' + row.id + '">削除</button></div>';
   }
 
   function checkSection(row) {
