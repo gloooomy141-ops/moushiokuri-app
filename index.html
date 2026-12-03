@@ -30,11 +30,7 @@
 <h1>申し送り練習（ダミーデータのみ）</h1>
 
 <form id="form">
-  <label>書いた人
-    <select id="author">
-      <option>じゃお</option>
-    </select>
-  </label>
+  <p>書いた人：<strong id="authorName">…</strong>（ログインから自動で記録されます）</p>
   <label>対象
     <select id="target">
       <option>全館共通</option>
@@ -64,6 +60,7 @@
   const list = document.getElementById("list");
   let mastersCache = [];
   let currentName = "じゃお";
+  let currentUserId = null;
 
   async function requireLogin() {
     const { data } = await db.auth.getSession();
@@ -72,6 +69,8 @@
     document.getElementById("userInfo").textContent = "ログイン中：" + email;
     const tag = (email.split("@")[0].split("+")[1] || "").toLowerCase();
     currentName = (tag === "tanaka") ? "ダミー田中" : "じゃお";
+    currentUserId = data.session.user.id;
+    document.getElementById("authorName").textContent = currentName;
     return true;
   }
 
@@ -149,16 +148,7 @@
       .order("id", { ascending: true });
     if (error) { return; }
     mastersCache = data;
-    const staff = data.filter(function (m) { return m.category === "staff"; });
     const targets = data.filter(function (m) { return m.category === "target"; });
-
-    const authorSel = document.getElementById("author");
-    authorSel.innerHTML = staff.map(function (m) {
-      return '<option>' + escapeHtml(m.name) + '</option>';
-    }).join("");
-    if (staff.some(function (m) { return m.name === currentName; })) {
-      authorSel.value = currentName;
-    }
 
     const targetSel = document.getElementById("target");
     targetSel.innerHTML = targets.map(function (m) {
@@ -177,14 +167,13 @@
 
   document.getElementById("form").addEventListener("submit", async function (e) {
     e.preventDefault();
-    const author = document.getElementById("author").value;
     const target = document.getElementById("target").value;
     const content = document.getElementById("content").value.trim();
     if (!content) { status.textContent = "内容を入れてください。"; return; }
     status.textContent = "保存中…";
     const { error } = await db
       .from("handovers")
-      .insert({ author: author, target: target, content: content });
+      .insert({ author: currentName, target: target, content: content, created_by: currentUserId });
     if (error) { status.textContent = "保存失敗: " + error.message; return; }
     status.textContent = "保存しました。";
     document.getElementById("content").value = "";
