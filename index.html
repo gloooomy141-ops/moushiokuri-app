@@ -40,6 +40,11 @@
       <option>全館共通</option>
     </select>
   </label>
+  <label>カテゴリー
+    <select id="category">
+      <option value="">指定なし</option>
+    </select>
+  </label>
   <label>内容
     <textarea id="content" rows="3" placeholder="テスト申し送り"></textarea>
   </label>
@@ -48,6 +53,11 @@
 <p id="status"></p>
 
 <h2>一覧</h2>
+<label>絞り込み
+  <select id="catFilter">
+    <option value="all">すべて</option>
+  </select>
+</label>
 <div id="list">読み込み中…</div>
 
 <p class="nav"><a href="master.html">マスタ管理画面へ →</a></p>
@@ -57,15 +67,17 @@
   // ▼ ここだけ自分の値に書き換える（Supabaseの Settings → API からコピー）
   // publishable / anon key だけを使うこと。service_role キーは絶対に書かない。
   const SUPABASE_URL = "https://ujusnnxdtjfzdrbfnlbe.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_CvtgujkVFgaA0S--Ma_Cng_p68a4vBv";
+    const SUPABASE_ANON_KEY = "sb_publishable_CvtgujkVFgaA0S--Ma_Cng_p68a4vBv";
 
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const status = document.getElementById("status");
-    const list = document.getElementById("list");
+  const list = document.getElementById("list");
   let mastersCache = [];
   let currentName = "じゃお";
   let currentUserId = null;
   let currentIsAdmin = false;
+  let allRows = [];
+  let confMapCache = {};
 
   async function requireLogin() {
     const { data } = await db.auth.getSession();
@@ -121,7 +133,7 @@
     if (error) { list.textContent = "読み込み失敗: " + error.message; return; }
     if (!data.length) { list.textContent = "まだ申し送りがありません。"; return; }
     const confMap = {};
-    const confRes = await db.from("confirmations").select("*").order("created_at", { ascending: true });
+        const confRes = await db.from("confirmations").select("*").order("created_at", { ascending: true });
     if (!confRes.error && confRes.data) {
       confRes.data.forEach(function (c) {
         if (!confMap[c.handover_id]) confMap[c.handover_id] = [];
@@ -139,15 +151,29 @@
       notice.className = "notice notice-ok";
       notice.textContent = "✓ すべて確認済みです";
     }
-    list.innerHTML = data.map(function (row) {
+    allRows = data;
+    confMapCache = confMap;
+    renderList();
+  }
+
+  function renderList() {
+    const f = document.getElementById("catFilter").value;
+    const rows = allRows.filter(function (row) {
+      if (f === "all") return true;
+      if (f === "none") return !row.category_id;
+      return Number(row.category_id) === Number(f);
+    });
+    if (!rows.length) { list.textContent = "該当する申し送りがありません。"; return; }
+    list.innerHTML = rows.map(function (row) {
       const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
+      const cat = categoryName(row.category_id);
       return '<div class="card"><div data-content="' + row.id + '">' + escapeHtml(row.content || "") + '</div>'
         + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
-        + escapeHtml(row.target || "") + ' ／ ' + when + '</div>'
-        + checkSection(row, confMap[row.id] || []) + ownerControls(row) + '</div>';
+        + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + ' ／ ' + when + '</div>'
+        + checkSection(row, confMapCache[row.id] || []) + ownerControls(row) + '</div>';
     }).join("");
     list.querySelectorAll("button[data-confirm]").forEach(function (btn) {
-            btn.addEventListener("click", async function () {
+      btn.addEventListener("click", async function () {
         const id = btn.getAttribute("data-confirm");
         const { error } = await db.from("confirmations")
           .insert({ handover_id: Number(id), user_id: currentUserId, user_name: currentName });
@@ -162,7 +188,9 @@
         const box = list.querySelector('div[data-content="' + id + '"]');
         if (!box) return;
         const current = box.textContent;
-        box.innerHTML = '<textarea data-editbox="' + id + '" rows="3"></textarea>'
+        const row = allRows.find(function (r) { return Number(r.id) === Number(id); });
+                box.innerHTML = '<textarea data-editbox="' + id + '" rows="3"></textarea>'
+          + '<select data-editcat="' + id + '">' + editCatOptions(row ? row.category_id : null) + '</select>'
           + '<div class="check-row"><button type="button" data-saveedit="' + id + '">保存</button>'
           + '<button type="button" data-canceledit="' + id + '">キャンセル</button></div>';
         const ta = box.querySelector("textarea");
@@ -171,7 +199,9 @@
         box.querySelector("button[data-saveedit]").addEventListener("click", async function () {
           const val = ta.value.trim();
           if (!val) { status.textContent = "内容を入れてください。"; return; }
-          const { error } = await db.from("handovers").update({ content: val }).eq("id", id);
+          const catVal = box.querySelector("select[data-editcat]").value;
+          const { error } = await db.from("handovers")
+            .update({ content: val, category_id: catVal ? Number(catVal) : null }).eq("id", id);
           if (error) { status.textContent = "編集失敗: " + error.message; return; }
           status.textContent = "編集しました。";
           load();
@@ -191,18 +221,37 @@
     });
   }
 
+  function categoryName(id) {
+    if (!id) return "";
+    const m = mastersCache.find(function (x) { return Number(x.id) === Number(id); });
+    return m ? m.name : "";
+  }
+
+  function editCatOptions(currentId) {
+    let html = '<option value=""' + (!currentId ? ' selected' : '') + '>指定なし</option>';
+    mastersCache
+      .filter(function (m) { return m.category === "category"; })
+      .forEach(function (m) {
+        const isCur = Number(m.id) === Number(currentId);
+        if (m.active === false && !isCur) return;
+        html += '<option value="' + m.id + '"' + (isCur ? ' selected' : '') + '>'
+          + escapeHtml(m.name) + (m.active === false ? '（無効）' : '') + '</option>';
+      });
+    return html;
+  }
+
   function ownerControls(row) {
     const mine = !!(row.created_by && row.created_by === currentUserId);
     if (!mine && !currentIsAdmin) return "";
     return '<div class="check-row">'
       + '<button type="button" class="small-btn" data-edit="' + row.id + '">編集</button>'
-      + '<button type="button" class="small-btn" data-delpost="' + row.id + '">削除</button></div>';
+          + '<button type="button" class="small-btn" data-delpost="' + row.id + '">削除</button></div>';
   }
 
   function checkSection(row, confs) {
     const staffNames = mastersCache
       .filter(function (m) { return m.category === "staff"; })
-          .map(function (m) { return m.name; });
+      .map(function (m) { return m.name; });
     const doneNames = confs.map(function (c) { return c.user_name; });
     const yetNames = staffNames.filter(function (n) { return doneNames.indexOf(n) === -1; });
     const mine = confs.some(function (c) { return c.user_id === currentUserId; });
@@ -239,23 +288,39 @@
     if (targets.some(function (m) { return m.name === "全館共通"; })) {
       targetSel.value = "全館共通";
     }
+    const cats = data.filter(function (m) { return m.category === "category"; });
+    const catSel = document.getElementById("category");
+    catSel.innerHTML = '<option value="">指定なし</option>' + cats
+      .filter(function (m) { return m.active !== false; })
+      .map(function (m) { return '<option value="' + m.id + '">' + escapeHtml(m.name) + '</option>'; })
+      .join("");
+    const filterSel = document.getElementById("catFilter");
+    const keepF = filterSel.value || "all";
+    filterSel.innerHTML = '<option value="all">すべて</option><option value="none">指定なし</option>' + cats
+      .map(function (m) {
+        return '<option value="' + m.id + '">' + escapeHtml(m.name) + (m.active === false ? '（無効）' : '') + '</option>';
+      }).join("");
+    filterSel.value = keepF;
   }
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
+          });
   }
+
+  document.getElementById("catFilter").addEventListener("change", renderList);
 
   document.getElementById("form").addEventListener("submit", async function (e) {
     e.preventDefault();
     const target = document.getElementById("target").value;
+    const catVal = document.getElementById("category").value;
     const content = document.getElementById("content").value.trim();
     if (!content) { status.textContent = "内容を入れてください。"; return; }
-        status.textContent = "保存中…";
+    status.textContent = "保存中…";
     const { data: ins, error } = await db
       .from("handovers")
-      .insert({ author: currentName, target: target, content: content, created_by: currentUserId })
+      .insert({ author: currentName, target: target, content: content, created_by: currentUserId, category_id: catVal ? Number(catVal) : null })
       .select("id")
       .single();
     if (error) { status.textContent = "保存失敗: " + error.message; return; }
@@ -270,7 +335,7 @@
 
   (async function () {
     if (!(await requireLogin())) return;
-        resetIdle();
+    resetIdle();
     await loadMasters();
     load();
   })();
