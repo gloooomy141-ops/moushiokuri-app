@@ -30,6 +30,7 @@
   .linkbox { margin-top: 8px; font-size: 15px; }
   .linkbox img { max-width: 100%; border-radius: 8px; display: block; }
   .edit-photo { max-width: 160px; border-radius: 8px; display: block; margin-top: 8px; }
+    input[type="checkbox"] { width: auto; }
 </style>
 </head>
 <body>
@@ -67,6 +68,10 @@
     <option value="all">すべて</option>
   </select>
 </label>
+  <label>キーワード
+  <input id="keyword" placeholder="言葉で探す（内容・対象・書いた人）">
+</label>
+<label><input type="checkbox" id="onlyUnchecked"> 未確認だけ表示</label>
 <div id="list">読み込み中…</div>
 
 <p class="nav"><a href="master.html">マスタ管理画面へ →</a></p>
@@ -180,11 +185,21 @@
   }
 
   function renderList() {
-    const f = document.getElementById("catFilter").value;
+        const f = document.getElementById("catFilter").value;
+    const kw = document.getElementById("keyword").value.trim().toLowerCase();
+    const onlyU = document.getElementById("onlyUnchecked").checked;
     const rows = allRows.filter(function (row) {
-      if (f === "all") return true;
-      if (f === "none") return !row.category_id;
-      return Number(row.category_id) === Number(f);
+      if (f === "none" && row.category_id) return false;
+      if (f !== "all" && f !== "none" && Number(row.category_id) !== Number(f)) return false;
+      if (kw) {
+        const hay = ((row.content || "") + " " + (row.author || "") + " " + (row.target || "")).toLowerCase();
+        if (hay.indexOf(kw) === -1) return false;
+      }
+      if (onlyU) {
+        const confs = confMapCache[row.id] || [];
+        if (confs.some(function (c) { return c.user_id === currentUserId; })) return false;
+      }
+      return true;
     });
     if (!rows.length) { list.textContent = "該当する申し送りがありません。"; return; }
     list.innerHTML = rows.map(function (row) {
@@ -406,7 +421,8 @@
   }
 
   document.getElementById("catFilter").addEventListener("change", renderList);
-
+  document.getElementById("keyword").addEventListener("input", renderList);
+  document.getElementById("onlyUnchecked").addEventListener("change", renderList);
   document.getElementById("form").addEventListener("submit", async function (e) {
     e.preventDefault();
     const target = document.getElementById("target").value;
