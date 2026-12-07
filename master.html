@@ -14,6 +14,10 @@
   .master-row { display: flex; align-items: center; gap: 8px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
   .master-row span { flex: 1; }
   .master-row button { width: auto; font-size: 14px; padding: 6px 12px; margin-top: 0; }
+  .master-row.off { opacity: 0.55; }
+  .badge { font-size: 12px; font-weight: bold; border-radius: 4px; padding: 2px 6px; margin-left: 8px; }
+  .badge-on { color: #0a7d33; border: 1px solid #0a7d33; }
+  .badge-off { color: #b26a00; border: 1px solid #b26a00; }
   .nav { margin-bottom: 16px; }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .topbar span { flex: 1; font-size: 13px; color: #666; }
@@ -144,12 +148,15 @@
       + escapeHtml(m.name) + '">削除</button></div>';
   }
 
-  function categoryRow(m) {
+    function categoryRow(m) {
     const off = (m.active === false);
-    return '<div class="master-row"><span>' + escapeHtml(m.name) + (off ? '（無効）' : '') + '</span>'
+    const badge = off
+      ? '<span class="badge badge-off">無効</span>'
+      : '<span class="badge badge-on">有効</span>';
+    return '<div class="master-row' + (off ? ' off' : '') + '"><span>' + escapeHtml(m.name) + badge + '</span>'
       + '<button type="button" data-toggle="' + m.id + '" data-next="' + (off ? '1' : '0') + '">'
       + (off ? '有効化' : '無効化') + '</button></div>';
-  }
+    }
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
