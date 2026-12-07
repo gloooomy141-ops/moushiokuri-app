@@ -86,6 +86,33 @@
     location.href = "login.html";
   });
 
+  // 無操作5分で自動ログアウト（4分時点で警告）
+  let idleTimer = null;
+  let warnTimer = null;
+  let warnBox = null;
+  function showIdleWarn() {
+    if (!warnBox) {
+      warnBox = document.createElement("div");
+      warnBox.style.cssText = "border:2px solid #b26a00;border-radius:8px;padding:12px;margin-top:12px;font-size:18px;font-weight:bold;color:#b26a00;";
+      const h1 = document.querySelector("h1");
+      h1.parentNode.insertBefore(warnBox, h1.nextSibling);
+    }
+    warnBox.textContent = "⚠ まもなく自動ログアウトします（画面を操作すると続けられます）";
+    warnBox.style.display = "block";
+  }
+  function resetIdle() {
+    if (warnBox) warnBox.style.display = "none";
+    clearTimeout(idleTimer);
+    clearTimeout(warnTimer);
+    warnTimer = setTimeout(showIdleWarn, 4 * 60 * 1000);
+    idleTimer = setTimeout(async function () {
+      await db.auth.signOut();
+      location.href = "login.html";
+    }, 5 * 60 * 1000);
+  }
+  ["click", "keydown", "touchstart", "wheel"].forEach(function (ev) {
+    document.addEventListener(ev, resetIdle, { passive: true });
+  });
   async function load() {
     const { data, error } = await db
       .from("handovers")
