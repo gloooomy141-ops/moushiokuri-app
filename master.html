@@ -138,8 +138,12 @@
       });
     });
   }
+  function masterRow(m) {
+    return '<div class="master-row"><span>' + escapeHtml(m.name) + '</span>'
+      + '<button type="button" data-del="' + m.id + '" data-name="'
+      + escapeHtml(m.name) + '">削除</button></div>';
+  }
 
-  
   function categoryRow(m) {
     const off = (m.active === false);
     return '<div class="master-row"><span>' + escapeHtml(m.name) + (off ? '（無効）' : '') + '</span>'
