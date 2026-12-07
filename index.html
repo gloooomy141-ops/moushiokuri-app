@@ -26,6 +26,10 @@
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .topbar span { flex: 1; font-size: 13px; color: #666; }
   .topbar button { width: auto; font-size: 13px; padding: 6px 12px; margin-top: 0; }
+  .photo { max-width: 100%; border-radius: 8px; margin-top: 8px; display: block; }
+  .linkbox { margin-top: 8px; font-size: 15px; }
+  .linkbox img { max-width: 100%; border-radius: 8px; display: block; }
+  .edit-photo { max-width: 160px; border-radius: 8px; display: block; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -45,13 +49,18 @@
       <option value="">指定なし</option>
     </select>
   </label>
+  <label>写真（任意・1枚）
+    <input type="file" id="photo" accept="image/*">
+  </label>
+  <label>動画などのURL（任意）
+    <input id="linkUrl" placeholder="https://www.youtube.com/watch?v=...">
+  </label>
   <label>内容
     <textarea id="content" rows="3" placeholder="テスト申し送り"></textarea>
   </label>
   <button type="submit">申し送りを入れる</button>
 </form>
 <p id="status"></p>
-
 <h2>一覧</h2>
 <label>絞り込み
   <select id="catFilter">
@@ -78,6 +87,8 @@
   let currentIsAdmin = false;
   let allRows = [];
   let confMapCache = {};
+  let attMapCache = {};
+  let signedMapCache = {};
 
   async function requireLogin() {
     const { data } = await db.auth.getSession();
@@ -122,7 +133,7 @@
       location.href = "login.html";
     }, 5 * 60 * 1000);
   }
-  ["click", "keydown", "touchstart", "wheel"].forEach(function (ev) {
+    ["click", "keydown", "touchstart", "wheel"].forEach(function (ev) {
     document.addEventListener(ev, resetIdle, { passive: true });
   });
   async function load() {
@@ -139,6 +150,18 @@
         if (!confMap[c.handover_id]) confMap[c.handover_id] = [];
         confMap[c.handover_id].push(c);
       });
+    }
+    const attMap = {};
+    const attRes = await db.from("attachments").select("*").is("removed_at", null).order("created_at", { ascending: true });
+    if (!attRes.error && attRes.data) {
+      attRes.data.forEach(function (a) { attMap[a.handover_id] = a; });
+    }
+    attMapCache = attMap;
+    signedMapCache = {};
+    const paths = Object.values(attMap).map(function (a) { return a.storage_path; });
+    if (paths.length) {
+      const { data: signed } = await db.storage.from("photos").createSignedUrls(paths, 3600);
+      if (signed) signed.forEach(function (s) { if (s.signedUrl) signedMapCache[s.path] = s.signedUrl; });
     }
     const myYet = data.filter(function (row) {
       return !(confMap[row.id] || []).some(function (c) { return c.user_id === currentUserId; });
@@ -168,8 +191,9 @@
       const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
       const cat = categoryName(row.category_id);
       return '<div class="card"><div data-content="' + row.id + '">' + escapeHtml(row.content || "") + '</div>'
+        + photoSection(row) + linkSection(row)
         + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
-        + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + ' ／ ' + when + '</div>'
+              + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + ' ／ ' + when + '</div>'
         + checkSection(row, confMapCache[row.id] || []) + ownerControls(row) + '</div>';
     }).join("");
     list.querySelectorAll("button[data-confirm]").forEach(function (btn) {
@@ -189,10 +213,18 @@
         if (!box) return;
         const current = box.textContent;
         const row = allRows.find(function (r) { return Number(r.id) === Number(id); });
-                box.innerHTML = '<textarea data-editbox="' + id + '" rows="3"></textarea>'
+                const att = attMapCache[id];
+        box.innerHTML = '<textarea data-editbox="' + id + '" rows="3"></textarea>'
           + '<select data-editcat="' + id + '">' + editCatOptions(row ? row.category_id : null) + '</select>'
+          + '<input data-editurl="' + id + '" placeholder="動画などのURL（任意）">'
+          + (att && signedMapCache[att.storage_path]
+              ? '<img class="edit-photo" src="' + signedMapCache[att.storage_path] + '" alt="現在の写真">'
+                + '<label><input type="checkbox" data-removephoto="' + id + '"> 写真を外す</label>'
+              : '')
+          + '<label>写真（差し替え・追加）<input type="file" data-editphoto="' + id + '" accept="image/*"></label>'
           + '<div class="check-row"><button type="button" data-saveedit="' + id + '">保存</button>'
           + '<button type="button" data-canceledit="' + id + '">キャンセル</button></div>';
+        box.querySelector("input[data-editurl]").value = (row && row.link_url) ? row.link_url : "";
         const ta = box.querySelector("textarea");
         ta.value = current;
         ta.focus();
@@ -200,9 +232,22 @@
           const val = ta.value.trim();
           if (!val) { status.textContent = "内容を入れてください。"; return; }
           const catVal = box.querySelector("select[data-editcat]").value;
+          const urlVal = box.querySelector("input[data-editurl]").value.trim();
           const { error } = await db.from("handovers")
-            .update({ content: val, category_id: catVal ? Number(catVal) : null }).eq("id", id);
+                      .update({ content: val, category_id: catVal ? Number(catVal) : null, link_url: urlVal || null }).eq("id", id);
           if (error) { status.textContent = "編集失敗: " + error.message; return; }
+          const rm = box.querySelector("input[data-removephoto]");
+          const fileInput = box.querySelector("input[data-editphoto]");
+          const newFile = (fileInput && fileInput.files && fileInput.files[0]) ? fileInput.files[0] : null;
+          if (att && ((rm && rm.checked) || newFile)) {
+            await db.from("attachments")
+              .update({ removed_at: new Date().toISOString(), removed_by: currentUserId }).eq("id", att.id);
+          }
+          if (newFile) {
+            status.textContent = "写真をアップロード中…";
+            const upErr = await uploadPhoto(Number(id), newFile);
+            if (upErr) { status.textContent = "編集しましたが写真のアップロードに失敗: " + upErr.message; load(); return; }
+          }
           status.textContent = "編集しました。";
           load();
         });
@@ -219,6 +264,57 @@
         load();
       });
     });
+  }
+
+  function photoSection(row) {
+    const att = attMapCache[row.id];
+    if (!att) return "";
+    const url = signedMapCache[att.storage_path];
+    if (!url) return "";
+    return '<a href="' + url + '" target="_blank" rel="noopener"><img class="photo" src="' + url + '" alt="添付写真"></a>';
+  }
+
+  function linkSection(row) {
+    const u = (row.link_url || "").trim();
+    if (!u || !/^https?:\/\//i.test(u)) return "";
+    const m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    if (m) {
+      return '<div class="linkbox"><a href="' + escapeHtml(u) + '" target="_blank" rel="noopener">'
+        + '<img src="https://img.youtube.com/vi/' + m[1] + '/hqdefault.jpg" alt="動画サムネイル">動画を開く</a></div>';
+    }
+    return '<div class="linkbox"><a href="' + escapeHtml(u) + '" target="_blank" rel="noopener">' + escapeHtml(u) + '</a></div>';
+  }
+
+  function resizeImage(file) {
+    return new Promise(function (resolve) {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = function () {
+        const max = 1280;
+                let w = img.width, h = img.height;
+        if (w > max || h > max) {
+          const r = Math.min(max / w, max / h);
+          w = Math.round(w * r); h = Math.round(h * r);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(function (blob) { resolve(blob || file); }, "image/jpeg", 0.8);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  async function uploadPhoto(handoverId, file) {
+    const blob = await resizeImage(file);
+    const path = handoverId + "/" + Date.now() + ".jpg";
+    const { error } = await db.storage.from("photos").upload(path, blob, { contentType: "image/jpeg" });
+    if (error) return error;
+    const { error: e2 } = await db.from("attachments")
+      .insert({ handover_id: handoverId, storage_path: path, uploaded_by: currentUserId });
+    return e2 || null;
   }
 
   function categoryName(id) {
@@ -258,7 +354,7 @@
     let html = "";
     if (confs.length) {
       html += '<div class="checked">✓ 確認（' + confs.length + '名）：'
-        + confs.map(function (c) { return escapeHtml(c.user_name); }).join("、") + '</div>';
+              + confs.map(function (c) { return escapeHtml(c.user_name); }).join("、") + '</div>';
     }
     if (yetNames.length) {
       html += '<div class="unchecked">未確認：'
@@ -315,12 +411,15 @@
     e.preventDefault();
     const target = document.getElementById("target").value;
     const catVal = document.getElementById("category").value;
+    const urlVal = document.getElementById("linkUrl").value.trim();
+    const photoInput = document.getElementById("photo");
+    const photoFile = (photoInput.files && photoInput.files[0]) ? photoInput.files[0] : null;
     const content = document.getElementById("content").value.trim();
-    if (!content) { status.textContent = "内容を入れてください。"; return; }
+        if (!content) { status.textContent = "内容を入れてください。"; return; }
     status.textContent = "保存中…";
     const { data: ins, error } = await db
       .from("handovers")
-      .insert({ author: currentName, target: target, content: content, created_by: currentUserId, category_id: catVal ? Number(catVal) : null })
+      .insert({ author: currentName, target: target, content: content, created_by: currentUserId, category_id: catVal ? Number(catVal) : null, link_url: urlVal || null })
       .select("id")
       .single();
     if (error) { status.textContent = "保存失敗: " + error.message; return; }
@@ -328,8 +427,19 @@
       await db.from("confirmations")
         .insert({ handover_id: ins.id, user_id: currentUserId, user_name: currentName });
     }
+    if (photoFile && ins && ins.id) {
+      status.textContent = "写真をアップロード中…";
+      const upErr = await uploadPhoto(ins.id, photoFile);
+      if (upErr) {
+        status.textContent = "投稿は保存しましたが、写真のアップロードに失敗しました: " + upErr.message;
+        load();
+        return;
+      }
+    }
     status.textContent = "保存しました。";
     document.getElementById("content").value = "";
+    document.getElementById("linkUrl").value = "";
+    photoInput.value = "";
     load();
   });
 
