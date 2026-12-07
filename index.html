@@ -270,6 +270,7 @@
 
   (async function () {
     if (!(await requireLogin())) return;
+        resetIdle();
     await loadMasters();
     load();
   })();
