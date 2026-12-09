@@ -13,8 +13,8 @@
   button { width: 100%; font-size: 18px; padding: 12px; margin-top: 16px; }
   .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-top: 12px; }
   .meta { color: #666; font-size: 13px; }
-  .checked { color: #0a7d33; font-size: 14px; margin-top: 8px; }
-  .unchecked { color: #b26a00; font-size: 14px; margin-top: 4px; }
+  .checked { color: #0a7d33; font-size: 11px; margin-top: 8px; }
+  .unchecked { color: #b26a00; font-size: 11px; margin-top: 4px; }
   .notice { border: 2px solid #b26a00; border-radius: 8px; padding: 12px; margin-top: 12px; font-size: 18px; font-weight: bold; color: #b26a00; }
   .notice-ok { border-color: #0a7d33; color: #0a7d33; }
   #status { margin-top: 12px; color: #666; }
@@ -97,7 +97,7 @@
   const list = document.getElementById("list");
   let mastersCache = [];
   let currentName = "";
-  let rosterNames = [];
+  let roster = [];
   let viewYear = new Date().getFullYear();
   let viewMonth = new Date().getMonth();
   let viewAll = false;
@@ -112,11 +112,11 @@
     const { data } = await db.auth.getSession();
     if (!data.session) { location.href = "login.html"; return false; }
         currentUserId = data.session.user.id;
-    const { data: prof } = await db.from("profiles").select("name, role").eq("id", currentUserId).single();
+       const { data: prof } = await db.from("profiles").select("name, role").eq("id", currentUserId).single();
     currentName = (prof && prof.name) ? prof.name : (data.session.user.email || "");
     document.getElementById("userInfo").textContent = "ログイン中：" + currentName;
     document.getElementById("authorName").textContent = currentName;
-    currentIsAdmin = !!(prof && prof.role === "admin");
+    currentIsAdmin = !!(prof && prof.role === "admin");     
     return true;
   }
 
@@ -374,16 +374,18 @@
       + '<button type="button" class="small-btn" data-edit="' + row.id + '">編集</button>'
           + '<button type="button" class="small-btn" data-delpost="' + row.id + '">削除</button></div>';
   }
-
+  function displayNameOf(fullName) {
+    const p = roster.find(function (x) { return x.name === fullName; });
+    return p ? p.display : fullName;
+  }
   function checkSection(row, confs) {
-    const staffNames = rosterNames;
     const doneNames = confs.map(function (c) { return c.user_name; });
-    const yetNames = staffNames.filter(function (n) { return doneNames.indexOf(n) === -1; });
+    const yetNames = roster.filter(function (p) { return doneNames.indexOf(p.name) === -1; }).map(function (p) { return p.display; });
     const mine = confs.some(function (c) { return c.user_id === currentUserId; });
     let html = "";
     if (confs.length) {
       html += '<div class="checked">✓ 確認（' + confs.length + '名）：'
-              + confs.map(function (c) { return escapeHtml(c.user_name); }).join("、") + '</div>';
+              + confs.map(function (c) { return escapeHtml(displayNameOf(c.user_name)); }).join("、") + '</div>';
     }
     if (yetNames.length) {
       html += '<div class="unchecked">未確認：'
@@ -397,18 +399,23 @@
   }
 
   async function loadMasters() {
-    const { data, error } = await db
+        const { data: profs } = await db.from("profiles").select("name, surname");
+    const plist = [];
+    (profs || []).forEach(function (p) {
+      if (p.name && !plist.some(function (x) { return x.name === p.name; })) plist.push(p);
+    });
+    const surnameCount = {};
+    plist.forEach(function (p) { if (p.surname) surnameCount[p.surname] = (surnameCount[p.surname] || 0) + 1; });
+    roster = plist.map(function (p) {
+      return { name: p.name, display: (p.surname && surnameCount[p.surname] === 1) ? p.surname : p.name };
+    });
+        const { data, error } = await db
       .from("masters")
       .select("*")
       .order("sort", { ascending: true })
       .order("id", { ascending: true });
     if (error) { return; }
     mastersCache = data;
-        const { data: profs } = await db.from("profiles").select("name");
-    rosterNames = [];
-    (profs || []).forEach(function (p) {
-      if (p.name && rosterNames.indexOf(p.name) === -1) rosterNames.push(p.name);
-    });
     const targets = data.filter(function (m) { return m.category === "target"; });
 
     const targetSel = document.getElementById("target");
