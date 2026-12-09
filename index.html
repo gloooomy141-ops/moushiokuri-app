@@ -22,6 +22,13 @@
   .check-row select { flex: 1; }
   .check-row button, .small-btn { width: auto; font-size: 14px; padding: 8px 12px; margin-top: 8px; }
   .check-row button { margin-top: 0; }
+  .like-row { margin-top: 8px; }
+  .like-btn { padding: 6px 14px; font-size: 14px; border: 1px solid #d6336c; background: #fff; color: #d6336c; border-radius: 999px; cursor: pointer; }
+  .like-btn.liked { background: #d6336c; color: #fff; }
+  .like-count { color: #d6336c; font-size: 14px; }
+  .ranking { background: #fff5f8; border: 1px solid #f3c2d4; border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .ranking-title { font-weight: bold; color: #b0235a; margin-bottom: 4px; }
+  .ranking-row { font-size: 15px; }
   .nav { margin-top: 32px; font-size: 16px; }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .topbar span { flex: 1; font-size: 13px; color: #666; }
@@ -72,6 +79,7 @@
 <button type="button" id="nextMonth">次の月 ▶</button>
 <button type="button" id="allMonths">すべて</button>
   </div>
+<div id="ranking" class="ranking"></div>
 <label>絞り込み
   <select id="catFilter">
     <option value="all">すべて</option>
@@ -95,9 +103,12 @@
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const status = document.getElementById("status");
   const list = document.getElementById("list");
+  const rankingEl = document.getElementById("ranking");
   let mastersCache = [];
   let currentName = "";
   let roster = [];
+  let likeMapCache = {};
+  let allLikes = [];
   let viewYear = new Date().getFullYear();
   let viewMonth = new Date().getMonth();
   let viewAll = false;
@@ -167,6 +178,13 @@
         confMap[c.handover_id].push(c);
       });
     }
+    const { data: likesData } = await db.from("likes").select("handover_id, user_id, created_at");
+    allLikes = likesData || [];
+    likeMapCache = {};
+    allLikes.forEach(function (l) {
+      if (!likeMapCache[l.handover_id]) likeMapCache[l.handover_id] = [];
+      likeMapCache[l.handover_id].push(l);
+    }); 
     const attMap = {};
     const attRes = await db.from("attachments").select("*").is("removed_at", null).order("created_at", { ascending: true });
     if (!attRes.error && attRes.data) {
@@ -197,6 +215,7 @@
 
   function renderList() {
     document.getElementById("monthLabel").textContent = viewAll ? "すべての月" : viewYear + "年" + (viewMonth + 1) + "月";
+    renderRanking();
     const f = document.getElementById("catFilter").value;
     const kw = document.getElementById("keyword").value.trim().toLowerCase();
     const onlyU = document.getElementById("onlyUnchecked").checked;
@@ -224,9 +243,24 @@
       return '<div class="card"><div data-content="' + row.id + '">' + escapeHtml(row.content || "") + '</div>'
         + photoSection(row) + linkSection(row)
         + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
-              + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + ' ／ ' + when + '</div>'
-        + checkSection(row, confMapCache[row.id] || []) + ownerControls(row) + '</div>';
+        + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + ' ／ ' + when + '</div>'
+        + checkSection(row, confMapCache[row.id] || [])
+        + likeSection(row)
+        + ownerControls(row) + '</div>';
     }).join("");
+        list.querySelectorAll("button[data-like]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const hid = Number(btn.getAttribute("data-like"));
+        const likes = likeMapCache[hid] || [];
+        const mine = likes.some(function (l) { return l.user_id === currentUserId; });
+        if (mine) {
+          await db.from("likes").delete().eq("handover_id", hid).eq("user_id", currentUserId);
+        } else {
+          await db.from("likes").insert({ handover_id: hid, user_id: currentUserId, user_name: currentName });
+        }
+        load();
+      });
+    });
     list.querySelectorAll("button[data-confirm]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const id = btn.getAttribute("data-confirm");
@@ -398,7 +432,38 @@
     return html;
   }
 
-  async function loadMasters() {
+      function likeSection(row) {
+    const likes = likeMapCache[row.id] || [];
+    const mine = likes.some(function (l) { return l.user_id === currentUserId; });
+    const isOwn = row.created_by && row.created_by === currentUserId;
+    if (isOwn) return '<div class="like-row"><span class="like-count">♥ ' + likes.length + '</span></div>';
+    return '<div class="like-row"><button type="button" class="like-btn' + (mine ? ' liked' : '') + '" data-like="' + row.id + '">♥ いいね（' + likes.length + '）</button></div>';
+  }
+  function renderRanking() {
+    const points = {};
+    allLikes.forEach(function (lk) {
+      if (!viewAll) {
+        const d = new Date(lk.created_at);
+        if (d.getFullYear() !== viewYear || d.getMonth() !== viewMonth) return;
+      }
+      const post = allRows.find(function (r) { return r.id === lk.handover_id; });
+      if (!post) return;
+      points[post.author] = (points[post.author] || 0) + 1;
+    });
+    const ranked = Object.keys(points).map(function (name) { return { name: name, pts: points[name] }; })
+      .sort(function (a, b) { return b.pts - a.pts || a.name.localeCompare(b.name, "ja"); })
+      .slice(0, 3);
+    const title = viewAll ? "全期間のいいねランキング" : (viewYear + "年" + (viewMonth + 1) + "月のいいねランキング");
+    if (!ranked.length) {
+      rankingEl.innerHTML = '<div class="ranking-title">♥ ' + title + '</div><div>まだいいねがありません</div>';
+      return;
+    }
+    const medals = ["🥇", "🥈", "🥉"];
+    rankingEl.innerHTML = '<div class="ranking-title">♥ ' + title + '</div>' + ranked.map(function (r, i) {
+      return '<div class="ranking-row">' + medals[i] + ' ' + (i + 1) + '位 ' + escapeHtml(displayNameOf(r.name)) + 'さん（' + r.pts + 'pt）</div>';
+    }).join("");
+  }
+    async function loadMasters() {
         const { data: profs } = await db.from("profiles").select("name, surname");
     const plist = [];
     (profs || []).forEach(function (p) {
