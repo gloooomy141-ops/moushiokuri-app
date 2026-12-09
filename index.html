@@ -87,7 +87,8 @@
   const status = document.getElementById("status");
   const list = document.getElementById("list");
   let mastersCache = [];
-  let currentName = "じゃお";
+  let currentName = "";
+  let rosterNames = [];
   let currentUserId = null;
   let currentIsAdmin = false;
   let allRows = [];
@@ -98,13 +99,11 @@
   async function requireLogin() {
     const { data } = await db.auth.getSession();
     if (!data.session) { location.href = "login.html"; return false; }
-    const email = data.session.user.email || "";
-    document.getElementById("userInfo").textContent = "ログイン中：" + email;
-    const tag = (email.split("@")[0].split("+")[1] || "").toLowerCase();
-    currentName = (tag === "tanaka") ? "ダミー田中" : "じゃお";
-    currentUserId = data.session.user.id;
+        currentUserId = data.session.user.id;
+    const { data: prof } = await db.from("profiles").select("name, role").eq("id", currentUserId).single();
+    currentName = (prof && prof.name) ? prof.name : (data.session.user.email || "");
+    document.getElementById("userInfo").textContent = "ログイン中：" + currentName;
     document.getElementById("authorName").textContent = currentName;
-    const { data: prof } = await db.from("profiles").select("role").eq("id", data.session.user.id).single();
     currentIsAdmin = !!(prof && prof.role === "admin");
     return true;
   }
@@ -360,9 +359,7 @@
   }
 
   function checkSection(row, confs) {
-    const staffNames = mastersCache
-      .filter(function (m) { return m.category === "staff"; })
-      .map(function (m) { return m.name; });
+    const staffNames = rosterNames;
     const doneNames = confs.map(function (c) { return c.user_name; });
     const yetNames = staffNames.filter(function (n) { return doneNames.indexOf(n) === -1; });
     const mine = confs.some(function (c) { return c.user_id === currentUserId; });
@@ -390,6 +387,11 @@
       .order("id", { ascending: true });
     if (error) { return; }
     mastersCache = data;
+        const { data: profs } = await db.from("profiles").select("name");
+    rosterNames = [];
+    (profs || []).forEach(function (p) {
+      if (p.name && rosterNames.indexOf(p.name) === -1) rosterNames.push(p.name);
+    });
     const targets = data.filter(function (m) { return m.category === "target"; });
 
     const targetSel = document.getElementById("target");
