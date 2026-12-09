@@ -31,6 +31,9 @@
   .linkbox img { max-width: 100%; border-radius: 8px; display: block; }
   .edit-photo { max-width: 160px; border-radius: 8px; display: block; margin-top: 8px; }
     input[type="checkbox"] { width: auto; }
+  .month-nav { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.month-nav button { width: auto; font-size: 14px; padding: 8px 12px; margin-top: 0; }
+.month-nav span { flex: 1; text-align: center; font-weight: bold; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -63,6 +66,12 @@
 </form>
 <p id="status"></p>
 <h2>一覧</h2>
+<div class="month-nav">
+<button type="button" id="prevMonth">◀ 前の月</button>
+<span id="monthLabel"></span>
+<button type="button" id="nextMonth">次の月 ▶</button>
+<button type="button" id="allMonths">すべて</button>
+  </div>
 <label>絞り込み
   <select id="catFilter">
     <option value="all">すべて</option>
@@ -89,6 +98,9 @@
   let mastersCache = [];
   let currentName = "";
   let rosterNames = [];
+  let viewYear = new Date().getFullYear();
+  let viewMonth = new Date().getMonth();
+  let viewAll = false;
   let currentUserId = null;
   let currentIsAdmin = false;
   let allRows = [];
@@ -184,10 +196,15 @@
   }
 
   function renderList() {
-        const f = document.getElementById("catFilter").value;
+    document.getElementById("monthLabel").textContent = viewAll ? "すべての月" : viewYear + "年" + (viewMonth + 1) + "月";
+    const f = document.getElementById("catFilter").value;
     const kw = document.getElementById("keyword").value.trim().toLowerCase();
     const onlyU = document.getElementById("onlyUnchecked").checked;
     const rows = allRows.filter(function (row) {
+      if (!viewAll && !onlyU) {
+    const d = new Date(row.created_at);
+      if (d.getFullYear() !== viewYear || d.getMonth() !== viewMonth) return false;
+            }
       if (f === "none" && row.category_id) return false;
       if (f !== "all" && f !== "none" && Number(row.category_id) !== Number(f)) return false;
       if (kw) {
@@ -423,6 +440,18 @@
   }
 
   document.getElementById("catFilter").addEventListener("change", renderList);
+    function moveMonth(delta) {
+    const now = new Date();
+    let y = viewYear, m = viewMonth + delta;
+    if (m < 0) { m = 11; y--; }
+    if (m > 11) { m = 0; y++; }
+    if (y > now.getFullYear() || (y === now.getFullYear() && m > now.getMonth())) return;
+    viewYear = y; viewMonth = m; viewAll = false;
+    renderList();
+  }
+  document.getElementById("prevMonth").addEventListener("click", function () { moveMonth(-1); });
+  document.getElementById("nextMonth").addEventListener("click", function () { moveMonth(1); });
+  document.getElementById("allMonths").addEventListener("click", function () { viewAll = !viewAll; renderList(); });
   document.getElementById("keyword").addEventListener("input", renderList);
   document.getElementById("onlyUnchecked").addEventListener("change", renderList);
   document.getElementById("form").addEventListener("submit", async function (e) {
