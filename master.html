@@ -79,10 +79,13 @@
   async function requireLogin() {
     const { data } = await db.auth.getSession();
     if (!data.session) { location.href = "login.html"; return false; }
-    document.getElementById("userInfo").textContent = "ログイン中：" + (data.session.user.email || "");
+        currentUserId = data.session.user.id;
+    const { data: prof } = await db.from("profiles").select("name, role").eq("id", currentUserId).single();
+    const displayName = (prof && prof.name) ? prof.name : (data.session.user.email || "");
+    document.getElementById("userInfo").textContent = "ログイン中：" + displayName;
     return true;
   }
-
+  let currentUserId = null;
   async function requireAdmin() {
     const { data: sessionData } = await db.auth.getSession();
     const { data: prof } = await db.from("profiles").select("role").eq("id", sessionData.session.user.id).single();
@@ -133,12 +136,12 @@
       .order("id", { ascending: true });
     if (error) { masterList.textContent = "マスタ読み込み失敗: " + error.message; return; }
     mastersCache = data;
-        const staff = data.filter(function (m) { return m.category === "staff"; });
+        
     const targets = data.filter(function (m) { return m.category === "target"; });
     const cats = data.filter(function (m) { return m.category === "category"; });
     masterList.innerHTML =
-      '<h3>職員</h3>' + staff.map(masterRow).join("")
-      + '<h3>対象</h3>' + targets.map(masterRow).join("")
+      
+       '<h3>対象</h3>' + targets.map(masterRow).join("")
       + '<h3>カテゴリー</h3>' + cats.map(categoryRow).join("");
     masterList.querySelectorAll("button[data-del]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
