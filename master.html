@@ -52,6 +52,9 @@
   <label>名前
     <input id="accName" placeholder="例：ダミー田中">
   </label>
+    <label>苗字（確認表示用・任意）
+    <input id="accSurname" placeholder="例：田中">
+  </label>
   <label>パスワード（6文字以上）
     <input id="accPassword" type="password" autocomplete="new-password">
   </label>
@@ -231,16 +234,31 @@
       : '<span class="badge badge-off">職員</span>';
     const self = (p.id === currentUserId);
     return '<div class="master-row"><span>' + escapeHtml(p.name || "") + badge
-      + '<br><small>ID: ' + escapeHtml(loginIdOf(p.email)) + (self ? '（自分）' : '') + '</small></span>'
+      + '<br><small>ID: ' + escapeHtml(loginIdOf(p.email)) + (self ? '（自分）' : '') + ' ／ 苗字：' + escapeHtml(p.surname || "未設定") + '</small></span>'
+      + '<button type="button" data-surname="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '" data-current="' + escapeHtml(p.surname || "") + '">苗字</button>'
       + '<button type="button" data-pw="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '">パスワード</button>'
       + '<button type="button" data-role="' + p.id + '" data-next="' + (isAdmin ? "staff" : "admin") + '" data-name="' + escapeHtml(p.name || "") + '">権限</button>'
       + (self ? '' : '<button type="button" data-accdel="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '">削除</button>')
       + '</div>';
   }
   async function loadAccounts() {
-    const { data, error } = await db.from("profiles").select("id, email, name, role").order("name", { ascending: true });
+    const { data, error } = await db.from("profiles").select("id, email, name, role, surname").order("name", { ascending: true });
     if (error) { accountList.textContent = "アカウント読み込み失敗: " + error.message; return; }
     accountList.innerHTML = data.map(accountRow).join("");
+        accountList.querySelectorAll("button[data-surname]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const name = btn.getAttribute("data-name");
+        const cur = btn.getAttribute("data-current") || "";
+        const sn = prompt(name + " の苗字を入れてください（空で未設定に戻ります）", cur);
+        if (sn === null) return;
+        accountStatus.textContent = "変更中…";
+        try {
+          await callAdmin({ action: "set_surname", user_id: btn.getAttribute("data-surname"), surname: sn.trim() });
+          accountStatus.textContent = "苗字を変更しました：" + name;
+          loadAccounts();
+        } catch (e) { accountStatus.textContent = "変更失敗: " + e.message; }
+      });
+    });
     accountList.querySelectorAll("button[data-pw]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const name = btn.getAttribute("data-name");
@@ -284,14 +302,16 @@
     e.preventDefault();
     const loginId = document.getElementById("accId").value.trim();
     const name = document.getElementById("accName").value.trim();
+    const surname = document.getElementById("accSurname").value.trim();
     const password = document.getElementById("accPassword").value;
     const role = document.getElementById("accRole").value;
     accountStatus.textContent = "追加中…";
     try {
-      await callAdmin({ action: "create", login_id: loginId, name: name, password: password, role: role });
+      await callAdmin({ action: "create", login_id: loginId, name: name, surname: surname, password: password, role: role });
       accountStatus.textContent = "追加しました：" + name;
       document.getElementById("accId").value = "";
       document.getElementById("accName").value = "";
+      document.getElementById("accSurname").value = "";
       document.getElementById("accPassword").value = "";
       loadAccounts();
     } catch (err) { accountStatus.textContent = "追加失敗: " + err.message; }
