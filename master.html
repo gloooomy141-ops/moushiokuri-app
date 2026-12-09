@@ -32,7 +32,7 @@
 <form id="masterForm">
   <label>種類
     <select id="masterCategory">
-      <option value="staff">職員</option>
+      
       <option value="target">対象</option>
       <option value="category">カテゴリー</option>
     </select>
@@ -44,7 +44,27 @@
 </form>
 <p id="masterStatus"></p>
 <div id="masterList">読み込み中…</div>
-
+<h2>職員アカウント</h2>
+<form id="accountForm">
+  <label>ID（半角英数字と ._- 、2〜30文字）
+    <input id="accId" placeholder="例：tanaka" autocomplete="off">
+  </label>
+  <label>名前
+    <input id="accName" placeholder="例：ダミー田中">
+  </label>
+  <label>パスワード（6文字以上）
+    <input id="accPassword" type="password" autocomplete="new-password">
+  </label>
+  <label>権限
+    <select id="accRole">
+      <option value="staff">職員</option>
+      <option value="admin">管理者</option>
+    </select>
+  </label>
+  <button type="submit">アカウントを追加</button>
+</form>
+<p id="accountStatus"></p>
+<div id="accountList">読み込み中…</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
   // publishable / anon key だけを使うこと。service_role キーは絶対に書かない。
