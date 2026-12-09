@@ -202,12 +202,107 @@
     document.getElementById("masterName").value = "";
     loadMasters();
   });
+  const accountStatus = document.getElementById("accountStatus");
+  const accountList = document.getElementById("accountList");
+
+  async function callAdmin(body) {
+    const { data, error } = await db.functions.invoke("admin-users", { body: body });
+    if (error) {
+      let msg = error.message || "エラーが発生しました";
+      try {
+        const j = await error.context.json();
+        if (j && j.error) msg = j.error;
+      } catch (e) {}
+      throw new Error(msg);
+    }
+    if (data && data.error) throw new Error(data.error);
+    return data;
+  }
+
+  function loginIdOf(email) {
+    if (email && email.endsWith("@moushiokuri.local")) return email.slice(0, -"@moushiokuri.local".length);
+    return email || "";
+  }
+
+  function accountRow(p) {
+    const isAdmin = (p.role === "admin");
+    const badge = isAdmin
+      ? '<span class="badge badge-on">管理者</span>'
+      : '<span class="badge badge-off">職員</span>';
+    const self = (p.id === currentUserId);
+    return '<div class="master-row"><span>' + escapeHtml(p.name || "") + badge
+      + '<br><small>ID: ' + escapeHtml(loginIdOf(p.email)) + (self ? '（自分）' : '') + '</small></span>'
+      + '<button type="button" data-pw="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '">パスワード</button>'
+      + '<button type="button" data-role="' + p.id + '" data-next="' + (isAdmin ? "staff" : "admin") + '" data-name="' + escapeHtml(p.name || "") + '">権限</button>'
+      + (self ? '' : '<button type="button" data-accdel="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '">削除</button>')
+      + '</div>';
+  }
+  async function loadAccounts() {
+    const { data, error } = await db.from("profiles").select("id, email, name, role").order("name", { ascending: true });
+    if (error) { accountList.textContent = "アカウント読み込み失敗: " + error.message; return; }
+    accountList.innerHTML = data.map(accountRow).join("");
+    accountList.querySelectorAll("button[data-pw]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const name = btn.getAttribute("data-name");
+        const pw = prompt(name + " の新しいパスワード（6文字以上）を入れてください");
+        if (pw === null) return;
+        accountStatus.textContent = "変更中…";
+        try {
+          await callAdmin({ action: "reset_password", user_id: btn.getAttribute("data-pw"), password: pw });
+          accountStatus.textContent = "パスワードを変更しました：" + name;
+        } catch (e) { accountStatus.textContent = "変更失敗: " + e.message; }
+      });
+    });
+    accountList.querySelectorAll("button[data-role]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const name = btn.getAttribute("data-name");
+        const next = btn.getAttribute("data-next");
+        const label = (next === "admin") ? "管理者" : "職員";
+        if (!confirm(name + " の権限を「" + label + "」に変えますか？")) return;
+        accountStatus.textContent = "変更中…";
+        try {
+          await callAdmin({ action: "set_role", user_id: btn.getAttribute("data-role"), role: next });
+          accountStatus.textContent = "権限を変更しました：" + name;
+          loadAccounts();
+        } catch (e) { accountStatus.textContent = "変更失敗: " + e.message; }
+      });
+    });
+    accountList.querySelectorAll("button[data-accdel]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const name = btn.getAttribute("data-name");
+        if (!confirm("アカウントを削除しますか？：" + name)) return;
+        accountStatus.textContent = "削除中…";
+        try {
+          await callAdmin({ action: "delete", user_id: btn.getAttribute("data-accdel") });
+          accountStatus.textContent = "削除しました：" + name;
+          loadAccounts();
+        } catch (e) { accountStatus.textContent = "削除失敗: " + e.message; }
+      });
+    });
+  }
+  document.getElementById("accountForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const loginId = document.getElementById("accId").value.trim();
+    const name = document.getElementById("accName").value.trim();
+    const password = document.getElementById("accPassword").value;
+    const role = document.getElementById("accRole").value;
+    accountStatus.textContent = "追加中…";
+    try {
+      await callAdmin({ action: "create", login_id: loginId, name: name, password: password, role: role });
+      accountStatus.textContent = "追加しました：" + name;
+      document.getElementById("accId").value = "";
+      document.getElementById("accName").value = "";
+      document.getElementById("accPassword").value = "";
+      loadAccounts();
+    } catch (err) { accountStatus.textContent = "追加失敗: " + err.message; }
+  });
 
   (async function () {
     if (!(await requireLogin())) return;
     if (!(await requireAdmin())) return;
         resetIdle();
     loadMasters();
+        loadAccounts();
   })();
 </script>
 </body>
