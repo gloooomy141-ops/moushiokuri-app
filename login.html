@@ -17,8 +17,8 @@
 <h1>ログイン（申し送り練習）</h1>
 
 <form id="loginForm">
-  <label>メールアドレス
-    <input id="email" type="email" autocomplete="username" placeholder="例：yourname@example.com">
+    <label>ID
+    <input id="loginId" type="text" autocomplete="username" placeholder="例：tanaka">
   </label>
   <label>パスワード
     <input id="password" type="password" autocomplete="current-password">
@@ -43,12 +43,13 @@
 
   document.getElementById("loginForm").addEventListener("submit", async function (e) {
     e.preventDefault();
-    const email = document.getElementById("email").value.trim();
+        const loginId = document.getElementById("loginId").value.trim().toLowerCase();
+    const email = loginId + "@moushiokuri.local";
     const password = document.getElementById("password").value;
     msg.textContent = "ログイン中…";
     const { error } = await db.auth.signInWithPassword({ email: email, password: password });
     if (error) {
-      msg.textContent = "ログインできませんでした。メールとパスワードを確認してください。（" + error.message + "）";
+    msg.textContent = "IDかパスワードが違います。";
       return;
     }
     location.href = "index.html";
