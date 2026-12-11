@@ -99,7 +99,6 @@
 <div class="summary-box" id="summaryBox">読み込み中…</div>
 <p class="subtitle">基本は全員提供です。欠食の時だけタップしてください。</p>
 <p id="mealStatus"></p>
-<p><a href="mealslip.html"><button type="button">食事箋を全員分印刷する</button></a></p>
 <div id="mealList">読み込み中…</div>
 <div class="summary-box" id="monthBox"></div>
 <h2>食事提供なし</h2>
@@ -447,6 +446,8 @@
           changed_by: currentUserId,
           changed_by_name: currentName
         });
+        document.getElementById("mealStatus").innerHTML = "食形態を変更しました。新しい食事箋を厨房へ出してください："
+          + '<a href="mealslip.html?id=' + r.id + '"><button type="button">食事箋を印刷する</button></a>';
         loadAll();
       });
     });
