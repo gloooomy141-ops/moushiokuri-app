@@ -354,15 +354,29 @@
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
     if (nav) {
-      const links = {};
-      nav.querySelectorAll("a").forEach(function (a) { links[a.getAttribute("href")] = a; });
-      if (!feat.sales && links["sales.html"]) links["sales.html"].style.display = "none";
-      if (!feat.supplies && links["supplies.html"]) links["supplies.html"].style.display = "none";
-      if (!feat.chat && links["dm.html"]) links["dm.html"].style.display = "none";
-      const navOrder = { handovers: "index.html", sales: "sales.html", supplies: "supplies.html", chat: "dm.html" };
-      order.forEach(function (key) { const href = navOrder[key]; if (href && links[href]) nav.appendChild(links[href]); });
-      if (links["portal.html"]) nav.appendChild(links["portal.html"]);
-      if (links["master.html"]) nav.appendChild(links["master.html"]);
+      const NAV_DEFS = {
+        handovers: { href: "index.html", label: "申し送り" },
+        meals: { href: "meals.html", label: "食事" },
+        sales: { href: "sales.html", label: "販売" },
+        chat: { href: "dm.html", label: "DM", badge: true },
+        supplies: { href: "supplies.html", label: "備品" },
+        portal: { href: "portal.html", label: "ポータル" },
+        master: { href: "master.html", label: "マスタ", id: "navMaster" }
+      };
+      const page = location.pathname.split("/").pop() || "index.html";
+      let navItems = ["handovers", "sales", "chat", "supplies"];
+      try { const parsedNav = JSON.parse(map.nav_items || "[]"); if (Array.isArray(parsedNav) && parsedNav.length) navItems = parsedNav; } catch (e) {}
+      const ordered = order.filter(function (k) { return navItems.indexOf(k) >= 0 && NAV_DEFS[k]; });
+      if (ordered.indexOf("portal") < 0) ordered.push("portal");
+      if (ordered.indexOf("master") < 0) ordered.push("master");
+      const featureOf = { meals: feat.meals, sales: feat.sales, supplies: feat.supplies, chat: feat.chat };
+      nav.innerHTML = ordered.filter(function (k) { return featureOf[k] !== false; }).map(function (k) {
+        const d = NAV_DEFS[k];
+        const active = d.href === page ? ' class="active"' : "";
+        const badge = d.badge ? '<span id="dmBadge" class="nav-badge" style="display:none"></span>' : "";
+        return '<a href="' + d.href + '"' + active + (d.id ? ' id="' + d.id + '"' : "") + ">" + d.label + badge + "</a>";
+      }).join("");
+      if (!nav.querySelector("a.active")) { const p = nav.querySelector('a[href="portal.html"]'); if (p) p.classList.add("active"); }
     }
     return feat;
   }
@@ -373,11 +387,11 @@
     return false;
   }
   async function setupNav() {
+    await applyFeatureSettings();
     if (!currentIsAdmin) {
       const m = document.getElementById("navMaster");
       if (m) m.style.display = "none";
     }
-    await applyFeatureSettings();
     updateDmBadge();
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
