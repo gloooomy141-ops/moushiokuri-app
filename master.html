@@ -67,6 +67,7 @@
 <body>
 <nav class="app-nav">
   <a href="index.html">申し送り</a>
+  <a href="sales.html">販売</a>
   <a href="dm.html">DM<span id="dmBadge" class="nav-badge" style="display:none"></span></a>
   <a href="master.html" class="active" id="navMaster">マスタ</a>
 </nav>
@@ -90,6 +91,21 @@
 </form>
 <p id="masterStatus"></p>
 <div id="masterList">読み込み中…</div>
+<h2>商品管理（物品販売）</h2>
+<form id="productForm">
+  <label>商品名
+    <input id="prodName" required>
+  </label>
+  <label>単価（円）
+    <input type="number" id="prodPrice" value="0" min="0" step="1">
+  </label>
+  <label>初期在庫
+    <input type="number" id="prodStock" value="0" min="0" step="1">
+  </label>
+  <button type="submit">商品を追加する</button>
+  <p id="prodStatus"></p>
+</form>
+<div id="productList">読み込み中…</div>
 <h2>職員アカウント</h2>
 <form id="accountForm">
   <label>ID（半角英数字と ._- 、2〜30文字）
@@ -372,6 +388,91 @@
       + (self ? '' : '<button type="button" data-accdel="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '">削除</button>')
       + '</div>';
   }
+  async function loadProducts() {
+    const { data, error } = await db.from("products").select("*").order("sort", { ascending: true }).order("id", { ascending: true });
+    const el = document.getElementById("productList");
+    if (error) { el.textContent = "エラー: " + error.message; return; }
+    const rows = data || [];
+    if (rows.length === 0) { el.textContent = "商品がありません。"; return; }
+    el.innerHTML = rows.map(function (p, i) {
+      const badge = p.active ? '<span class="badge badge-on">有効</span>' : '<span class="badge badge-off">無効</span>';
+      return '<div class="master-row' + (p.active ? "" : " inactive") + '"><span class="master-name">' + escapeHtml(p.name) + "（" + p.unit_price + "円・在庫" + p.stock + "）" + badge + '</span>'
+        + '<button type="button" class="move-btn" data-pmove="up" data-id="' + p.id + '"' + (i === 0 ? " disabled" : "") + '>▲</button>'
+        + '<button type="button" class="move-btn" data-pmove="down" data-id="' + p.id + '"' + (i === rows.length - 1 ? " disabled" : "") + '>▼</button>'
+        + '<button type="button" data-pprice="' + p.id + '">単価</button>'
+        + '<button type="button" data-pstock="' + p.id + '">在庫調整</button>'
+        + '<button type="button" data-ptoggle="' + p.id + '">' + (p.active ? "無効化" : "有効化") + "</button>"
+        + '<button type="button" data-pdel="' + p.id + '">削除</button></div>';
+    }).join("");
+    el.querySelectorAll("[data-pmove]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const idx = rows.findIndex(function (p) { return p.id === Number(btn.dataset.id); });
+        const swap = btn.dataset.pmove === "up" ? idx - 1 : idx + 1;
+        if (swap < 0 || swap >= rows.length) return;
+        const reordered = rows.slice();
+        const tmp = reordered[idx]; reordered[idx] = reordered[swap]; reordered[swap] = tmp;
+        for (let i = 0; i < reordered.length; i++) {
+          await db.from("products").update({ sort: i + 1 }).eq("id", reordered[i].id);
+        }
+        loadProducts();
+      });
+    });
+    el.querySelectorAll("[data-pprice]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const p = rows.find(function (x) { return x.id === Number(btn.dataset.pprice); });
+        const v = prompt("新しい単価（円）を入力してください", p.unit_price);
+        if (v === null) return;
+        const price = Number(v);
+        if (isNaN(price) || price < 0) { alert("単価は0以上で入力してください。"); return; }
+        const { error } = await db.from("products").update({ unit_price: price }).eq("id", p.id);
+        if (error) { alert("エラー: " + error.message); return; }
+        loadProducts();
+      });
+    });
+    el.querySelectorAll("[data-pstock]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const p = rows.find(function (x) { return x.id === Number(btn.dataset.pstock); });
+        const v = prompt("在庫数を入力してください（棚卸し後の数）", p.stock);
+        if (v === null) return;
+        const stock = Number(v);
+        if (isNaN(stock) || stock < 0) { alert("在庫数は0以上で入力してください。"); return; }
+        const { error } = await db.from("products").update({ stock: stock }).eq("id", p.id);
+        if (error) { alert("エラー: " + error.message); return; }
+        loadProducts();
+      });
+    });
+    el.querySelectorAll("[data-ptoggle]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const p = rows.find(function (x) { return x.id === Number(btn.dataset.ptoggle); });
+        const { error } = await db.from("products").update({ active: !p.active }).eq("id", p.id);
+        if (error) { alert("エラー: " + error.message); return; }
+        loadProducts();
+      });
+    });
+    el.querySelectorAll("[data-pdel]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        if (!confirm("この商品を削除しますか？（販売履歴の商品名は残ります）")) return;
+        const { error } = await db.from("products").delete().eq("id", Number(btn.dataset.pdel));
+        if (error) { alert("エラー: " + error.message); return; }
+        loadProducts();
+      });
+    });
+  }
+  document.getElementById("productForm").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const name = document.getElementById("prodName").value.trim();
+    const price = Number(document.getElementById("prodPrice").value) || 0;
+    const stock = Number(document.getElementById("prodStock").value) || 0;
+    const st = document.getElementById("prodStatus");
+    if (!name) { st.textContent = "商品名を入力してください。"; return; }
+    const { data: existing } = await db.from("products").select("sort").order("sort", { ascending: false }).limit(1);
+    const nextSort = existing && existing.length ? existing[0].sort + 1 : 1;
+    const { error } = await db.from("products").insert({ name: name, unit_price: price, stock: stock, sort: nextSort });
+    if (error) { st.textContent = "エラー: " + error.message; return; }
+    st.textContent = "追加しました。";
+    document.getElementById("prodName").value = "";
+    loadProducts();
+  });
   async function loadAccounts() {
     const { data, error } = await db.from("profiles").select("id, email, name, role, surname").order("name", { ascending: true });
     if (error) { accountList.textContent = "アカウント読み込み失敗: " + error.message; return; }
@@ -480,6 +581,7 @@
     setupNav();
         resetIdle();
     loadMasters();
+    loadProducts();
         loadAccounts();
   })();
 </script>
