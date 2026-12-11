@@ -444,6 +444,10 @@
   function completionOf(videoId, userId) {
     return completions.find(function (c) { return c.video_id === videoId && c.user_id === userId; });
   }
+  function localDateStr(iso) {
+    const d = new Date(iso);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
   function questionsOf(videoId) {
     return questions.filter(function (q) { return q.video_id === videoId; }).sort(function (a, b) { return a.sort - b.sort; });
   }
@@ -593,7 +597,7 @@
     }
     let doneHtml = "";
     if (done) {
-      doneHtml = '<div class="summary-box"><b>✓ 受講完了</b><div class="mc-meta">完了日：' + String(done.completed_at).slice(0, 10) + (done.total ? " ／ 点数：" + done.score + "/" + done.total : "") + "</div>"
+      doneHtml = '<div class="summary-box"><b>✓ 受講完了</b><div class="mc-meta">完了日：' + localDateStr(done.completed_at) + (done.total ? " ／ 点数：" + done.score + "/" + done.total : "") + "</div>"
         + (done.reflection ? '<div class="detail-desc">感想：' + escapeHtml(done.reflection) + "</div>" : "") + "</div>";
     }
     el.innerHTML = '<button type="button" id="backBtn">← 戻る</button>'
@@ -779,7 +783,7 @@
     videos.filter(function (v) { return v.statutory; }).forEach(function (v) {
       roster.forEach(function (r) {
         const c = completionOf(v.id, r.id);
-        csv += [v.scheduled_month || "", v.title, r.name, c ? "完了" : "未受講", c ? String(c.completed_at).slice(0, 10) : "", c && c.total ? c.score + "/" + c.total : "", c ? (c.reflection || "").replace(/[\n,]/g, " ") : ""].join(",") + "\n";
+        csv += [v.scheduled_month || "", v.title, r.name, c ? "完了" : "未受講", c ? localDateStr(c.completed_at) : "", c && c.total ? c.score + "/" + c.total : "", c ? (c.reflection || "").replace(/[\n,]/g, " ") : ""].join(",") + "\n";
       });
     });
     downloadCsv("training-records-" + fy + ".csv", csv);
