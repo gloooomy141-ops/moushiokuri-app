@@ -104,6 +104,101 @@
 <h2>食事提供なし</h2>
 <div id="noServiceList"></div>
 <div class="stop-box">
+  <h2>食事箋の作成・提出</h2>
+  <p class="subtitle">食事止め・食形態変更の時に厨房へ出す食事箋を作ります。誰でも提出できます。</p>
+  <label>入居者
+    <select id="slipResident2"></select>
+  </label>
+  <div class="mode-tabs" id="slipModeTabs">
+    <button type="button" data-slipmode="stop" class="active">食事止め</button>
+    <button type="button" data-slipmode="change">食形態変更</button>
+  </div>
+  <div id="slipStopFields">
+    <label>対象
+      <select id="slipStopType">
+        <option>すべて</option>
+        <option>朝食</option>
+        <option>昼食</option>
+        <option>夕食</option>
+      </select>
+    </label>
+    <label>開始日
+      <input type="date" id="slipStopStart">
+    </label>
+    <label>終了日（任意・未定は空欄）
+      <input type="date" id="slipStopEnd">
+    </label>
+    <label>理由
+      <select id="slipStopReason">
+        <option>外出</option>
+        <option>入院</option>
+        <option>体調不良</option>
+        <option>その他</option>
+      </select>
+    </label>
+    <label>補足（任意）
+      <input type="text" id="slipStopNote">
+    </label>
+    <p class="subtitle">2日前までの申請、または入院・体調不良の場合は料金がかかりません。</p>
+  </div>
+  <label>主食
+    <select id="slipStaple2">
+      <option>ご飯</option>
+      <option>軟飯</option>
+      <option>おにぎり</option>
+      <option>お粥</option>
+      <option>ペースト粥</option>
+      <option>ゼリー粥</option>
+      <option>パン</option>
+    </select>
+  </label>
+  <label>主食量
+    <select id="slipStapleAmount2">
+      <option>通常</option>
+      <option>大盛</option>
+      <option>1/2量</option>
+    </select>
+  </label>
+  <label>副食（食形態）
+    <select id="slipForm2">
+      <option>常食</option>
+      <option>きざみ</option>
+      <option>ミキサー</option>
+      <option>ソフト</option>
+      <option>とろみ付き</option>
+      <option>ペースト</option>
+    </select>
+  </label>
+  <label>変更の理由（食形態変更の時・任意）
+    <input type="text" id="slipChangeReason">
+  </label>
+  <label>治療食（任意）
+    <input type="text" id="slipTherapeutic2">
+  </label>
+  <label>禁止食品（任意）
+    <input type="text" id="slipProhibited2">
+  </label>
+  <label>朝の乳製品
+    <select id="slipDairy2">
+      <option>不要</option>
+      <option>牛乳</option>
+      <option>ヨーグルト</option>
+      <option>ヤクルト</option>
+    </select>
+  </label>
+  <label>使用食具（任意）
+    <input type="text" id="slipUtensils2">
+  </label>
+  <label>経管栄養（任意）
+    <input type="text" id="slipTube2">
+  </label>
+  <label>備考（任意）
+    <input type="text" id="slipNote2">
+  </label>
+  <button type="button" id="makeSlipBtn">保存して食事箋を開く</button>
+  <p id="slipStatus2"></p>
+</div>
+<div class="stop-box">
   <h2>食事止め</h2>
   <form id="stopForm">
     <label>入居者
@@ -293,6 +388,7 @@
     stops = stopData || [];
     renderStopForm();
     renderStops();
+    renderSlipSelect2();
     renderMeals();
   }
 
@@ -516,12 +612,92 @@
     loadAll();
   });
 
+  let slipMode = "stop";
+  function fillSlipForm2() {
+    const r = residents.find(function (x) { return x.id === Number(document.getElementById("slipResident2").value); });
+    if (!r) return;
+    document.getElementById("slipStaple2").value = r.staple || "ご飯";
+    document.getElementById("slipStapleAmount2").value = r.staple_amount || "通常";
+    document.getElementById("slipForm2").value = r.meal_form || "常食";
+    document.getElementById("slipTherapeutic2").value = r.therapeutic_diet || "";
+    document.getElementById("slipProhibited2").value = r.prohibited || "";
+    document.getElementById("slipDairy2").value = r.morning_dairy || "不要";
+    document.getElementById("slipUtensils2").value = r.utensils || "";
+    document.getElementById("slipTube2").value = r.tube_feeding || "";
+    document.getElementById("slipNote2").value = r.meal_note || "";
+  }
+  function renderSlipSelect2() {
+    const sel = document.getElementById("slipResident2");
+    const current = sel.value;
+    sel.innerHTML = residents.filter(function (r) { return r.meal_service; }).map(function (r) {
+      return '<option value="' + r.id + '">' + escapeHtml(resLabel(r)) + "</option>";
+    }).join("");
+    if (current) sel.value = current;
+    fillSlipForm2();
+  }
+  document.getElementById("slipResident2").addEventListener("change", fillSlipForm2);
+  document.getElementById("slipModeTabs").querySelectorAll("[data-slipmode]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      slipMode = btn.dataset.slipmode;
+      document.getElementById("slipModeTabs").querySelectorAll("[data-slipmode]").forEach(function (b) {
+        b.classList.toggle("active", b.dataset.slipmode === slipMode);
+      });
+      document.getElementById("slipStopFields").style.display = slipMode === "stop" ? "block" : "none";
+    });
+  });
+  document.getElementById("makeSlipBtn").addEventListener("click", async function () {
+    const st = document.getElementById("slipStatus2");
+    const r = residents.find(function (x) { return x.id === Number(document.getElementById("slipResident2").value); });
+    if (!r) { st.textContent = "入居者を選んでください。"; return; }
+    const newForm = document.getElementById("slipForm2").value;
+    const { error } = await db.from("residents").update({
+      staple: document.getElementById("slipStaple2").value,
+      staple_amount: document.getElementById("slipStapleAmount2").value,
+      meal_form: newForm,
+      therapeutic_diet: document.getElementById("slipTherapeutic2").value.trim(),
+      prohibited: document.getElementById("slipProhibited2").value.trim(),
+      morning_dairy: document.getElementById("slipDairy2").value,
+      utensils: document.getElementById("slipUtensils2").value.trim(),
+      tube_feeding: document.getElementById("slipTube2").value.trim(),
+      meal_note: document.getElementById("slipNote2").value.trim()
+    }).eq("id", r.id);
+    if (error) { st.textContent = "エラー: " + error.message; return; }
+    if (newForm !== (r.meal_form || "常食")) {
+      await db.from("meal_form_changes").insert({
+        resident_id: r.id,
+        resident_name: resLabel(r),
+        old_form: r.meal_form || "",
+        new_form: newForm,
+        reason: document.getElementById("slipChangeReason").value.trim(),
+        changed_by: currentUserId,
+        changed_by_name: currentName
+      });
+    }
+    if (slipMode === "stop") {
+      const reasonSel = document.getElementById("slipStopReason").value;
+      const note = document.getElementById("slipStopNote").value.trim();
+      const { error: stopError } = await db.from("meal_stops").insert({
+        resident_id: r.id,
+        resident_name: resLabel(r),
+        meal_type: document.getElementById("slipStopType").value,
+        start_date: document.getElementById("slipStopStart").value || localDateStr(new Date()),
+        end_date: document.getElementById("slipStopEnd").value || null,
+        reason: note ? reasonSel + "：" + note : reasonSel,
+        created_by: currentUserId,
+        created_by_name: currentName
+      });
+      if (stopError) { st.textContent = "食事止めの登録エラー: " + stopError.message; return; }
+    }
+    location.href = "mealslip.html?id=" + r.id + "&kubun=" + slipMode;
+  });
+
   document.getElementById("mealDate").addEventListener("change", loadAll);
 
   (async function () {
     const today = localDateStr(new Date());
     document.getElementById("mealDate").value = today;
     document.getElementById("stopStart").value = today;
+    document.getElementById("slipStopStart").value = today;
     renderTabs();
     if (!(await requireLogin())) return;
     await loadSettings();
