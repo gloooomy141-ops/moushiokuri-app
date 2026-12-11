@@ -11,14 +11,14 @@
   input, select { width: 100%; font-size: 16px; padding: 10px; margin-top: 4px; box-sizing: border-box; }
   button { width: 100%; font-size: 18px; padding: 12px; margin-top: 16px; }
   #masterStatus { margin-top: 12px; color: #666; }
-  .master-row { display: flex; align-items: center; gap: 8px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
-  .master-row span { flex: 1; }
-  .master-row button { width: auto; font-size: 14px; padding: 6px 12px; margin-top: 0; }
+  .master-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+  .master-row > span { flex: 1 1 100%; }
+  .master-row button { width: auto; font-size: 13px; padding: 5px 8px; margin-top: 0; white-space: nowrap; }
   .master-row.off { opacity: 0.55; }
   .badge { font-size: 12px; font-weight: bold; border-radius: 4px; padding: 2px 6px; margin-left: 8px; }
   .badge-on { color: #0a7d33; border: 1px solid #0a7d33; }
   .badge-off { color: #b26a00; border: 1px solid #b26a00; }
-  .move-btn { min-width: 44px; font-size: 16px; }
+  .move-btn { min-width: 36px; font-size: 14px; }
   .move-btn:disabled { opacity: 0.3; }
   .nav { margin-bottom: 16px; }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
