@@ -146,7 +146,7 @@
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js"); }
 
-  const MEAL_TYPES = ["朝食", "昼食", "夕食", "おやつ"];
+  let MEAL_TYPES = ["朝食", "昼食", "夕食", "おやつ"];
   const AMOUNTS = ["完食", "半分", "少し", "食べず"];
   let currentUserId = null;
   let currentName = "";
@@ -261,6 +261,14 @@
     return mealRecords.find(function (m) { return m.resident_id === residentId && m.meal_type === currentType; });
   }
 
+  async function loadSnackSetting() {
+    const { data } = await db.from("app_settings").select("*").eq("key", "snack_enabled").maybeSingle();
+    const enabled = !!(data && data.value === "true");
+    MEAL_TYPES = enabled ? ["朝食", "昼食", "夕食", "おやつ"] : ["朝食", "昼食", "夕食"];
+    if (MEAL_TYPES.indexOf(currentType) < 0) currentType = "朝食";
+    const stopType = document.getElementById("stopType");
+    stopType.innerHTML = ["すべて"].concat(MEAL_TYPES).map(function (t) { return "<option>" + t + "</option>"; }).join("");
+  }
   async function loadAll() {
     const { data, error } = await db.from("residents").select("*").eq("active", true);
     if (error) { if (isNetworkError(error)) showOffline(true); return; }
@@ -493,6 +501,8 @@
     await loadSettings();
     setupNav();
     resetIdle();
+    await loadSnackSetting();
+    renderTabs();
     loadAll();
   })();
 </script>

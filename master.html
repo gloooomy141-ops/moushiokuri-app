@@ -97,6 +97,7 @@
   <button type="button" id="mtabProducts">商品</button>
   <button type="button" id="mtabSupplies">備品</button>
   <button type="button" id="mtabAccounts">職員</button>
+  <button type="button" id="mtabFacility">施設</button>
 </div>
 <div id="sectionResidents">
 <h2>入居者マスタ <span id="residentCount"></span></h2>
@@ -211,6 +212,18 @@
   <p id="supStatus"></p>
 </form>
 <div id="supplyList">読み込み中…</div>
+</div>
+<div id="sectionFacility" style="display:none">
+<h2>施設設定</h2>
+<p class="subtitle">施設ごとの機能のオンオフ。変更は管理者だけができます。</p>
+<label>おやつ提供
+  <select id="snackSetting">
+    <option value="true">提供する</option>
+    <option value="false">提供しない</option>
+  </select>
+</label>
+<button type="button" id="saveFacilityBtn">施設設定を保存する</button>
+<p id="facilityStatus"></p>
 </div>
 <div id="sectionAccounts" style="display:none">
 <h2>職員アカウント</h2>
@@ -352,7 +365,7 @@
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   function setMasterTab(name) {
-    ["Target", "Category", "Products", "Supplies", "Accounts"].forEach(function (t) {
+    ["Target", "Category", "Products", "Supplies", "Accounts", "Facility"].forEach(function (t) {
       document.getElementById("mtab" + t).classList.toggle("active", t.toLowerCase() === name);
     });
     document.getElementById("sectionResidents").style.display = name === "target" ? "block" : "none";
@@ -360,6 +373,7 @@
     document.getElementById("sectionProducts").style.display = name === "products" ? "block" : "none";
     document.getElementById("sectionSupplies").style.display = name === "supplies" ? "block" : "none";
     document.getElementById("sectionAccounts").style.display = name === "accounts" ? "block" : "none";
+    document.getElementById("sectionFacility").style.display = name === "facility" ? "block" : "none";
     if (name === "category") {
       document.getElementById("masterCategory").value = "category";
       loadMasters();
@@ -370,6 +384,17 @@
   document.getElementById("mtabProducts").addEventListener("click", function () { setMasterTab("products"); });
   document.getElementById("mtabSupplies").addEventListener("click", function () { setMasterTab("supplies"); });
   document.getElementById("mtabAccounts").addEventListener("click", function () { setMasterTab("accounts"); });
+  document.getElementById("mtabFacility").addEventListener("click", function () { setMasterTab("facility"); });
+  async function loadFacilitySettings() {
+    const { data } = await db.from("app_settings").select("*").eq("key", "snack_enabled").maybeSingle();
+    document.getElementById("snackSetting").value = data && data.value === "true" ? "true" : "false";
+  }
+  document.getElementById("saveFacilityBtn").addEventListener("click", async function () {
+    const st = document.getElementById("facilityStatus");
+    const { error } = await db.from("app_settings").upsert({ key: "snack_enabled", value: document.getElementById("snackSetting").value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    st.textContent = error ? "エラー: " + error.message : "保存しました。";
+  });
+  loadFacilitySettings();
   let floorFilter = "すべて";
   let residentsCache = [];
   function floorOf(room) {
