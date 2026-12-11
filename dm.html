@@ -83,6 +83,8 @@
   body.dark .app-nav { background: #1e1e1e; border-color: #444444; }
   body.dark .app-nav a { color: #eeeeee; }
   body.dark .app-nav a.active { color: #ff8fb8; }
+  #tasksSection label { display: block; margin-top: 10px; }
+  #tasksSection select, #tasksSection input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -331,6 +333,10 @@
       document.getElementById("chatSection").style.display = "none";
       document.getElementById("emptyBox").style.display = "none";
       loadThanks();
+    } else if (mode === "tasks") {
+      document.getElementById("chatSection").style.display = "none";
+      document.getElementById("emptyBox").style.display = "none";
+      loadTasks();
     } else if (mode === "group") {
       openGroup();
     } else if (currentPartnerId) {
