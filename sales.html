@@ -113,6 +113,7 @@
   let currentName = "";
   let currentIsAdmin = false;
   let products = [];
+  let linkedProductIds = [];
   let salesRows = [];
 
   function escapeHtml(s) {
@@ -222,6 +223,8 @@
     document.getElementById("saleResident").innerHTML = residents.map(function (t) {
       return '<option value="' + escapeHtml(t.name) + '">' + escapeHtml(t.name) + "</option>";
     }).join("");
+    const { data: supData } = await db.from("supplies").select("product_id").not("product_id", "is", null);
+    linkedProductIds = (supData || []).map(function (x) { return x.product_id; });
     const { data: prods } = await db.from("products").select("*").order("sort", { ascending: true }).order("id", { ascending: true });
     products = prods || [];
     document.getElementById("saleProduct").innerHTML = products.filter(function (p) { return p.active; }).map(function (p) {
@@ -241,7 +244,8 @@
       if (p.stock <= 0) { cls += " stock-none"; badge = '<span class="stock-badge badge-none">在庫なし</span>'; }
       else if (p.stock <= 2) { cls += " stock-low"; badge = '<span class="stock-badge badge-low">残りわずか</span>'; }
       const inactive = p.active ? "" : "（無効）";
-      return '<div class="' + cls + '"><span>' + escapeHtml(p.name) + inactive + "（" + yen(p.unit_price) + "）</span><span>在庫 " + p.stock + badge + "</span></div>";
+      const linked = linkedProductIds.indexOf(p.id) !== -1 ? '<span class="stock-badge" style="background:#2e7d32;color:#ffffff">備品と連動</span>' : "";
+      return '<div class="' + cls + '"><span>' + escapeHtml(p.name) + inactive + "（" + yen(p.unit_price) + "）" + linked + "</span><span>在庫 " + p.stock + badge + "</span></div>";
     }).join("");
   }
 

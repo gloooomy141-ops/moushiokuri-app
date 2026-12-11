@@ -145,6 +145,11 @@
   <label>発注数量（目安）
     <input type="number" id="supOrderQty" value="1" min="1" step="1">
   </label>
+  <label>連動する販売商品（任意）
+    <select id="supProduct">
+      <option value="">連動なし</option>
+    </select>
+  </label>
   <button type="submit">備品を追加する</button>
   <p id="supStatus"></p>
 </form>
@@ -544,10 +549,15 @@
     const rows = data || [];
     const cats = [];
     rows.forEach(function (s) { if (cats.indexOf(s.category) === -1) cats.push(s.category); });
+    const { data: prods } = await db.from("products").select("*").order("sort", { ascending: true });
+    const prodRows = prods || [];
+    document.getElementById("supProduct").innerHTML = '<option value="">連動なし</option>' + prodRows.map(function (p) {
+      return '<option value="' + p.id + '">' + escapeHtml(p.name) + "</option>";
+    }).join("");
     document.getElementById("supCategoryList").innerHTML = cats.map(function (c) { return '<option value="' + escapeHtml(c) + '">'; }).join("");
     if (rows.length === 0) { el.textContent = "備品がありません。"; return; }
     el.innerHTML = rows.map(function (s, i) {
-      const badge = s.active ? '<span class="badge badge-on">有効</span>' : '<span class="badge badge-off">無効</span>';
+      const badge = (s.active ? '<span class="badge badge-on">有効</span>' : '<span class="badge badge-off">無効</span>') + (s.product_id ? ' <span class="badge badge-on">販売と連動</span>' : "");
       return '<div class="master-row' + (s.active ? "" : " inactive") + '"><span class="master-name">' + escapeHtml(s.name) + "（" + escapeHtml(s.category) + "・在庫" + s.stock + escapeHtml(s.unit) + "・発注点" + s.reorder_point + "）" + badge + '</span>'
         + '<button type="button" class="move-btn" data-smove2="up" data-id="' + s.id + '"' + (i === 0 ? " disabled" : "") + '>▲</button>'
         + '<button type="button" class="move-btn" data-smove2="down" data-id="' + s.id + '"' + (i === rows.length - 1 ? " disabled" : "") + '>▼</button>'
@@ -576,12 +586,15 @@
         const unit = prompt("単位", s.unit); if (unit === null) return;
         const reorder = prompt("発注点（この数以下でアラート）", s.reorder_point); if (reorder === null) return;
         const orderQty = prompt("発注数量（目安）", s.order_qty); if (orderQty === null) return;
+        const prodList = prodRows.map(function (p) { return p.id + ":" + p.name; }).join(" / ");
+        const link = prompt("連動する販売商品のID（空欄で連動なし）\n" + prodList, s.product_id || ""); if (link === null) return;
         const { error } = await db.from("supplies").update({
           name: name.trim() || s.name,
           category: category.trim() || s.category,
           unit: unit.trim() || s.unit,
           reorder_point: Number(reorder) || 0,
-          order_qty: Number(orderQty) || 1
+          order_qty: Number(orderQty) || 1,
+          product_id: link.trim() ? Number(link) : null
         }).eq("id", s.id);
         if (error) { alert("エラー: " + error.message); return; }
         loadSupplies();
@@ -618,6 +631,7 @@
       stock: Number(document.getElementById("supStock").value) || 0,
       reorder_point: Number(document.getElementById("supReorder").value) || 0,
       order_qty: Number(document.getElementById("supOrderQty").value) || 1,
+      product_id: document.getElementById("supProduct").value ? Number(document.getElementById("supProduct").value) : null,
       sort: nextSort
     });
     if (error) { st.textContent = "エラー: " + error.message; return; }
