@@ -222,6 +222,19 @@
     <option value="false">提供しない</option>
   </select>
 </label>
+<h3>食事単価（1食あたり）</h3>
+<label>朝食（円）
+  <input type="number" id="priceBreakfast" min="0">
+</label>
+<label>昼食（円）
+  <input type="number" id="priceLunch" min="0">
+</label>
+<label>夕食（円）
+  <input type="number" id="priceDinner" min="0">
+</label>
+<label>おやつ（円・おやつ提供する施設のみ使用）
+  <input type="number" id="priceSnack" min="0">
+</label>
 <button type="button" id="saveFacilityBtn">施設設定を保存する</button>
 <p id="facilityStatus"></p>
 </div>
@@ -386,12 +399,26 @@
   document.getElementById("mtabAccounts").addEventListener("click", function () { setMasterTab("accounts"); });
   document.getElementById("mtabFacility").addEventListener("click", function () { setMasterTab("facility"); });
   async function loadFacilitySettings() {
-    const { data } = await db.from("app_settings").select("*").eq("key", "snack_enabled").maybeSingle();
-    document.getElementById("snackSetting").value = data && data.value === "true" ? "true" : "false";
+    const { data } = await db.from("app_settings").select("*");
+    const map = {};
+    (data || []).forEach(function (r) { map[r.key] = r.value; });
+    document.getElementById("snackSetting").value = map.snack_enabled === "true" ? "true" : "false";
+    document.getElementById("priceBreakfast").value = map.meal_price_breakfast || "";
+    document.getElementById("priceLunch").value = map.meal_price_lunch || "";
+    document.getElementById("priceDinner").value = map.meal_price_dinner || "";
+    document.getElementById("priceSnack").value = map.meal_price_snack || "";
   }
   document.getElementById("saveFacilityBtn").addEventListener("click", async function () {
     const st = document.getElementById("facilityStatus");
-    const { error } = await db.from("app_settings").upsert({ key: "snack_enabled", value: document.getElementById("snackSetting").value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    const now = new Date().toISOString();
+    const rows = [
+      { key: "snack_enabled", value: document.getElementById("snackSetting").value, updated_at: now },
+      { key: "meal_price_breakfast", value: String(Math.max(0, parseInt(document.getElementById("priceBreakfast").value, 10) || 0)), updated_at: now },
+      { key: "meal_price_lunch", value: String(Math.max(0, parseInt(document.getElementById("priceLunch").value, 10) || 0)), updated_at: now },
+      { key: "meal_price_dinner", value: String(Math.max(0, parseInt(document.getElementById("priceDinner").value, 10) || 0)), updated_at: now },
+      { key: "meal_price_snack", value: String(Math.max(0, parseInt(document.getElementById("priceSnack").value, 10) || 0)), updated_at: now }
+    ];
+    const { error } = await db.from("app_settings").upsert(rows, { onConflict: "key" });
     st.textContent = error ? "エラー: " + error.message : "保存しました。";
   });
   loadFacilitySettings();

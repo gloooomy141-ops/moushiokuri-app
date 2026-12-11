@@ -97,9 +97,10 @@
 <label>日付 <input type="date" id="mealDate"></label>
 <div class="mode-tabs" id="typeTabs"></div>
 <div class="summary-box" id="summaryBox">読み込み中…</div>
-<p class="subtitle">基本は全員提供です。欠食や食べた量が違う時だけタップしてください。</p>
+<p class="subtitle">基本は全員提供です。欠食の時だけタップしてください。</p>
 <p id="mealStatus"></p>
 <div id="mealList">読み込み中…</div>
+<div class="summary-box" id="monthBox"></div>
 <h2>食事提供なし</h2>
 <div id="noServiceList"></div>
 <div class="stop-box">
@@ -147,7 +148,9 @@
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js"); }
 
   let MEAL_TYPES = ["朝食", "昼食", "夕食", "おやつ"];
-  const AMOUNTS = ["完食", "半分", "少し", "食べず"];
+  const PRICE_KEYS = { "朝食": "meal_price_breakfast", "昼食": "meal_price_lunch", "夕食": "meal_price_dinner", "おやつ": "meal_price_snack" };
+  let mealPrices = { "朝食": 0, "昼食": 0, "夕食": 0, "おやつ": 0 };
+  let monthRecords = [];
   let currentUserId = null;
   let currentName = "";
   let currentIsAdmin = false;
@@ -262,8 +265,11 @@
   }
 
   async function loadSnackSetting() {
-    const { data } = await db.from("app_settings").select("*").eq("key", "snack_enabled").maybeSingle();
-    const enabled = !!(data && data.value === "true");
+    const { data } = await db.from("app_settings").select("*");
+    const map = {};
+    (data || []).forEach(function (r) { map[r.key] = r.value; });
+    const enabled = map.snack_enabled === "true";
+    Object.keys(PRICE_KEYS).forEach(function (t) { mealPrices[t] = parseInt(map[PRICE_KEYS[t]], 10) || 0; });
     MEAL_TYPES = enabled ? ["朝食", "昼食", "夕食", "おやつ"] : ["朝食", "昼食", "夕食"];
     if (MEAL_TYPES.indexOf(currentType) < 0) currentType = "朝食";
     const stopType = document.getElementById("stopType");
@@ -278,6 +284,10 @@
     });
     const { data: meals } = await db.from("meals").select("*").eq("meal_date", currentDate());
     mealRecords = meals || [];
+    const d = currentDate();
+    const monthStart = d.slice(0, 8) + "01";
+    const { data: mrec } = await db.from("meals").select("*").gte("meal_date", monthStart).lte("meal_date", d);
+    monthRecords = mrec || [];
     const { data: stopData } = await db.from("meal_stops").select("*").order("id", { ascending: false });
     stops = stopData || [];
     renderStopForm();
@@ -315,6 +325,33 @@
     return true;
   }
 
+  function stopCoversDate(s, dateStr, type) {
+    return (s.meal_type === "すべて" || s.meal_type === type) && s.start_date <= dateStr && (!s.end_date || s.end_date >= dateStr);
+  }
+  function renderMonthBox(service) {
+    const d = currentDate();
+    const year = parseInt(d.slice(0, 4), 10);
+    const month = parseInt(d.slice(5, 7), 10);
+    const lastDay = parseInt(d.slice(8, 10), 10);
+    let totalAmount = 0;
+    const lines = MEAL_TYPES.map(function (type) {
+      let servedCount = 0;
+      for (let day = 1; day <= lastDay; day++) {
+        const ds = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+        service.forEach(function (r) {
+          const stoppedDay = stops.some(function (s) { return s.resident_id === r.id && stopCoversDate(s, ds, type); });
+          if (stoppedDay) return;
+          const absentDay = monthRecords.some(function (m) { return m.resident_id === r.id && m.meal_date === ds && m.meal_type === type && m.status === "欠食"; });
+          if (!absentDay) servedCount++;
+        });
+      }
+      const amount = servedCount * mealPrices[type];
+      totalAmount += amount;
+      return type + " " + servedCount + "食（¥" + amount.toLocaleString("ja-JP") + "）";
+    });
+    document.getElementById("monthBox").textContent = year + "年" + month + "月（" + lastDay + "日まで）："
+      + lines.join(" ／ ") + " ／ 合計 ¥" + totalAmount.toLocaleString("ja-JP");
+  }
   function renderMeals() {
     const service = residents.filter(function (r) { return r.meal_service; });
     const noService = residents.filter(function (r) { return !r.meal_service; });
@@ -327,7 +364,8 @@
       }
     });
     const served = service.length - absent - stopped;
-    document.getElementById("summaryBox").textContent = currentType + "：提供 " + served + "名 ／ 欠食 " + absent + "名 ／ 食事止め中 " + stopped + "名";
+    document.getElementById("summaryBox").textContent = currentType + "：提供 " + served + "名（¥" + (served * mealPrices[currentType]).toLocaleString("ja-JP") + "）／ 欠食 " + absent + "名 ／ 食事止め中 " + stopped + "名";
+    renderMonthBox(service);
     const el = document.getElementById("mealList");
     if (service.length === 0) { el.textContent = "食事提供の入居者がいません。"; }
     else {
@@ -344,11 +382,7 @@
           actions = '<span class="status-label">欠食（' + escapeHtml(rec.recorded_by_name) + '）</span>'
             + '<button type="button" data-cancel="' + r.id + '">提供に戻す</button>';
         } else {
-          const currentAmount = rec ? rec.amount : "完食";
           actions = '<span class="status-label">提供</span>'
-            + AMOUNTS.map(function (a) {
-              return '<button type="button" class="amount-chip' + (currentAmount === a ? " selected" : "") + '" data-amount="' + a + '" data-res="' + r.id + '">' + a + "</button>";
-            }).join("")
             + '<button type="button" data-absent="' + r.id + '">欠食</button>';
         }
         actions += '<button type="button" data-formchange="' + r.id + '">食形態変更</button>'
@@ -373,20 +407,6 @@
       btn.addEventListener("click", async function () {
         const r = residents.find(function (x) { return x.id === Number(btn.dataset.absent); });
         if (await saveRecord(r, "欠食", "")) loadAll();
-      });
-    });
-    el.querySelectorAll("[data-amount]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        const r = residents.find(function (x) { return x.id === Number(btn.dataset.res); });
-        if (btn.dataset.amount === "完食") {
-          const rec = recordFor(r.id);
-          if (!rec) return;
-          const { error } = await db.from("meals").delete().eq("id", rec.id);
-          if (error) { alert("エラー: " + error.message); return; }
-          loadAll();
-          return;
-        }
-        if (await saveRecord(r, "提供", btn.dataset.amount)) loadAll();
       });
     });
     el.querySelectorAll("[data-cancel]").forEach(function (btn) {
