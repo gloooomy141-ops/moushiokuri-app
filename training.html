@@ -208,6 +208,7 @@
 <label>カテゴリ <select id="vCategory"></select></label>
 <label>実施予定月（法定研修の年間計画用） <input type="month" id="vMonth"></label>
 <label>YouTubeのURL（限定公開推奨） <input type="text" id="vYoutube" placeholder="https://youtu.be/..."></label>
+<label>または外部リンク（e-ラーニング等の受講ページ） <input type="text" id="vExternal" placeholder="https://..."></label>
 <label>または動画ファイル（mp4など） <input type="file" id="vFile" accept="video/*"></label>
 <label>説明 <textarea id="vDesc" rows="3"></textarea></label>
 <h3>理解度チェック問題（任意・最大5問）</h3>
@@ -571,7 +572,9 @@
     if (!v) { el.innerHTML = ""; return; }
     let player = "";
     const yid = youtubeId(v.youtube_url);
-    if (yid) {
+    if (v.external_url) {
+      player = '<div class="summary-box"><p>この研修は外部サイトで受講します。</p><p><a href="' + escapeHtml(v.external_url) + '" target="_blank" rel="noopener"><button type="button">受講サイトを開く</button></a></p><p class="subtitle">受講が終わったら、この画面に戻って問題と感想を入力してください。</p></div>';
+    } else if (yid) {
       player = '<div class="video-wrap"><iframe src="https://www.youtube.com/embed/' + yid + '" allowfullscreen></iframe></div>';
     } else if (v.file_path) {
       const { data: signed } = await db.storage.from("training-videos").createSignedUrl(v.file_path, 3600);
@@ -674,8 +677,10 @@
     const title = document.getElementById("vTitle").value.trim();
     if (!title) { st.textContent = "タイトルを入力してください。"; return; }
     const youtube = document.getElementById("vYoutube").value.trim();
+    const external = document.getElementById("vExternal").value.trim();
     const file = document.getElementById("vFile").files[0];
-    if (!youtube && !file) { st.textContent = "YouTubeのURLか動画ファイルのどちらかが必要です。"; return; }
+    if (!youtube && !external && !file) { st.textContent = "YouTubeのURL・外部リンク・動画ファイルのどれかが必要です。"; return; }
+    if (external && !/^https?:\/\//.test(external)) { st.textContent = "外部リンクはhttp://かhttps://から始まるURLにしてください。"; return; }
     if (youtube && !youtubeId(youtube)) { st.textContent = "YouTubeのURLを確認してください。"; return; }
     const catId = Number(document.getElementById("vCategory").value);
     const cat = categories.find(function (c) { return c.id === catId; });
@@ -687,11 +692,12 @@
       if (upErr) { st.textContent = "アップロードできませんでした。"; return; }
       fileName = file.name;
     }
-    const { data: inserted, error } = await db.from("training_videos").insert({ title: title, category_id: catId, category_name: cat ? cat.name : "", statutory: cat ? cat.statutory : false, scheduled_month: document.getElementById("vMonth").value, description: document.getElementById("vDesc").value.trim(), youtube_url: youtube, file_path: filePath, file_name: fileName, created_by_name: currentName }).select().single();
+    const { data: inserted, error } = await db.from("training_videos").insert({ title: title, category_id: catId, category_name: cat ? cat.name : "", statutory: cat ? cat.statutory : false, scheduled_month: document.getElementById("vMonth").value, description: document.getElementById("vDesc").value.trim(), youtube_url: youtube, external_url: external, file_path: filePath, file_name: fileName, created_by_name: currentName }).select().single();
     if (error) { st.textContent = "登録できませんでした。"; return; }
     await saveQuestions(inserted.id, readQEditors(document.getElementById("qEditors")));
     document.getElementById("vTitle").value = "";
     document.getElementById("vYoutube").value = "";
+    document.getElementById("vExternal").value = "";
     document.getElementById("vFile").value = "";
     document.getElementById("vDesc").value = "";
     document.getElementById("qEditors").innerHTML = "";
@@ -706,6 +712,7 @@
       + '<label>カテゴリ <select id="eCategory">' + categories.filter(function (c) { return c.active; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === v.category_id ? " selected" : "") + ">" + escapeHtml(c.name) + "</option>"; }).join("") + "</select></label>"
       + '<label>実施予定月 <input type="month" id="eMonth" value="' + escapeHtml(v.scheduled_month || "") + '"></label>'
       + '<label>YouTubeのURL <input type="text" id="eYoutube" value="' + escapeHtml(v.youtube_url || "") + '"></label>'
+      + '<label>外部リンク <input type="text" id="eExternal" value="' + escapeHtml(v.external_url || "") + '"></label>'
       + '<label>説明 <textarea id="eDesc" rows="3">' + escapeHtml(v.description) + "</textarea></label>"
       + "<h3>理解度チェック問題</h3><div id=\"eQEditors\">" + qs.map(function (q, i) { return qEditorHtml(q, i); }).join("") + "</div>"
       + '<button type="button" id="eAddQBtn">問題を追加する</button>'
@@ -724,7 +731,7 @@
       if (!title) { st.textContent = "タイトルを入力してください。"; return; }
       const catId = Number(document.getElementById("eCategory").value);
       const cat = categories.find(function (c) { return c.id === catId; });
-      const { error } = await db.from("training_videos").update({ title: title, category_id: catId, category_name: cat ? cat.name : "", statutory: cat ? cat.statutory : false, scheduled_month: document.getElementById("eMonth").value, youtube_url: document.getElementById("eYoutube").value.trim(), description: document.getElementById("eDesc").value.trim(), updated_at: new Date().toISOString() }).eq("id", v.id);
+      const { error } = await db.from("training_videos").update({ title: title, category_id: catId, category_name: cat ? cat.name : "", statutory: cat ? cat.statutory : false, scheduled_month: document.getElementById("eMonth").value, youtube_url: document.getElementById("eYoutube").value.trim(), external_url: document.getElementById("eExternal").value.trim(), description: document.getElementById("eDesc").value.trim(), updated_at: new Date().toISOString() }).eq("id", v.id);
       if (error) { st.textContent = "保存できませんでした。"; return; }
       await saveQuestions(v.id, readQEditors(document.getElementById("eQEditors")));
       loadAll();
