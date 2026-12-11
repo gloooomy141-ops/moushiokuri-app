@@ -106,12 +106,28 @@
   <button type="button" id="tabGroup">👥 全体連絡ルーム<span id="groupBadge" class="chip-badge" style="display:none"></span></button>
   <button type="button" id="tabDm" class="active">💬 個人DM</button>
   <button type="button" id="tabThanks">💌 サンクスカード</button>
+<button type="button" id="tabTasks">📋 タスク<span class="badge" id="tasksTabBadge" style="display:none"></span></button>
 </div>
 <div id="chipRow" class="chip-row"></div>
 <div id="emptyBox" class="empty-box">
   <div class="empty-icon">💬</div>
   <div class="empty-title">相手を選んでください</div>
   <div class="empty-note">個人DMは送信者と受信者のみが閲覧できます</div>
+</div>
+<div id="tasksSection" style="display:none">
+<h2>タスク依頼</h2>
+<p class="subtitle">期限付きのお願いを送ったり、受けたタスクを完了にしたりできます。</p>
+<div class="summary-box">
+<label>お願いする相手 <select id="taskAssignee"></select></label>
+<label>内容 <input type="text" id="taskTitle" placeholder="例：リネン庫の補充をお願いします"></label>
+<label>期限日 <input type="date" id="taskDue"></label>
+<button type="button" id="taskAddBtn">タスクを依頼する</button>
+<p id="taskStatus"></p>
+</div>
+<h3>自分宛のタスク</h3>
+<div id="myTasksList"></div>
+<h3>自分が依頼したタスク</h3>
+<div id="sentTasksList"></div>
 </div>
 <div id="thanksSection" style="display:none">
   <p class="subtitle">メンバー同士で感謝を送り合えます。受け取った1枚ごとにランキングへ+3pt加算されます</p>
@@ -164,7 +180,7 @@
   }
   window.addEventListener("offline", function () { showOffline(true); });
   window.addEventListener("online", function () { showOffline(false); });
-  document.getElementById("retryBtn").addEventListener("click", function () { refresh(); });
+  document.getElementById("retryBtn").addEventListener("click", function () { refresh(); loadTasks(); });
 
   function applySettings(st) {
     document.body.classList.toggle("zoom-large", st.font_size === "large");
@@ -245,12 +261,13 @@
       supplies: map.feature_supplies !== "false",
       chat: map.feature_chat !== "false",
       thanks: map.feature_thanks !== "false",
+      tasks: map.feature_tasks !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -262,6 +279,7 @@
         meals: { href: "meals.html", label: "食事" },
         sales: { href: "sales.html", label: "販売" },
         chat: { href: "dm.html", label: "DM", badge: true },
+        tasks: { href: "dm.html#tasks", label: "タスク" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
@@ -307,6 +325,8 @@
     document.getElementById("tabThanks").classList.toggle("active", mode === "thanks");
     document.getElementById("chipRow").style.display = mode === "dm" ? "flex" : "none";
     document.getElementById("thanksSection").style.display = mode === "thanks" ? "block" : "none";
+    document.getElementById("tasksSection").style.display = mode === "tasks" ? "block" : "none";
+    document.getElementById("tabTasks").classList.toggle("active", mode === "tasks");
     if (mode === "thanks") {
       document.getElementById("chatSection").style.display = "none";
       document.getElementById("emptyBox").style.display = "none";
@@ -323,6 +343,71 @@
   document.getElementById("tabGroup").addEventListener("click", function () { setMode("group"); });
   document.getElementById("tabDm").addEventListener("click", function () { setMode("dm"); });
   document.getElementById("tabThanks").addEventListener("click", function () { setMode("thanks"); });
+  document.getElementById("tabTasks").addEventListener("click", function () { setMode("tasks"); });
+  let allTasks = [];
+  function taskRow(t, mine) {
+    const today = localDateStr(new Date());
+    const overdue = !t.done && t.due_date && t.due_date < today;
+    const dueText = t.due_date ? "期限：" + t.due_date : "期限なし";
+    let html = '<div class="card' + (overdue ? " pinned" : "") + '"><div><b>' + escapeHtml(t.title) + "</b></div>"
+      + '<div class="meta">' + (mine ? "依頼者：" + escapeHtml(t.assigner_name) : "相手：" + escapeHtml(t.assignee_name)) + " ／ " + dueText + (overdue ? "（期限切れ）" : "") + "</div>";
+    if (t.done) {
+      html += '<div class="meta">✓ 完了済み</div><button type="button" data-taskundone="' + t.id + '">未完了に戻す</button>';
+    } else {
+      html += '<button type="button" data-taskdone="' + t.id + '">完了にする</button>';
+    }
+    if (t.assigner_id === currentUserId) {
+      html += ' <button type="button" data-taskdel="' + t.id + '">削除</button>';
+    }
+    return html + "</div>";
+  }
+  async function loadTasks() {
+    const { data } = await db.from("tasks").select("*").order("done", { ascending: true }).order("due_date", { ascending: true, nullsFirst: false }).order("id", { ascending: false });
+    allTasks = data || [];
+    const mine = allTasks.filter(function (t) { return t.assignee_id === currentUserId; });
+    const sent = allTasks.filter(function (t) { return t.assigner_id === currentUserId && t.assignee_id !== currentUserId; });
+    document.getElementById("myTasksList").innerHTML = mine.length ? mine.map(function (t) { return taskRow(t, true); }).join("") : '<p class="subtitle">タスクはありません。</p>';
+    document.getElementById("sentTasksList").innerHTML = sent.length ? sent.map(function (t) { return taskRow(t, false); }).join("") : '<p class="subtitle">依頼したタスクはありません。</p>';
+    const openCount = mine.filter(function (t) { return !t.done; }).length;
+    const badge = document.getElementById("tasksTabBadge");
+    badge.textContent = openCount;
+    badge.style.display = openCount ? "inline-block" : "none";
+    document.querySelectorAll("[data-taskdone]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        await db.from("tasks").update({ done: true, done_at: new Date().toISOString() }).eq("id", btn.dataset.taskdone);
+        loadTasks();
+      });
+    });
+    document.querySelectorAll("[data-taskundone]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        await db.from("tasks").update({ done: false, done_at: null }).eq("id", btn.dataset.taskundone);
+        loadTasks();
+      });
+    });
+    document.querySelectorAll("[data-taskdel]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        if (!confirm("このタスクを削除しますか？")) return;
+        await db.from("tasks").delete().eq("id", btn.dataset.taskdel);
+        loadTasks();
+      });
+    });
+  }
+  document.getElementById("taskAddBtn").addEventListener("click", async function () {
+    const st = document.getElementById("taskStatus");
+    const sel = document.getElementById("taskAssignee");
+    const title = document.getElementById("taskTitle").value.trim();
+    const due = document.getElementById("taskDue").value;
+    if (!sel.value) { st.textContent = "相手を選んでください。"; return; }
+    if (!title) { st.textContent = "内容を入力してください。"; return; }
+    const assigneeName = sel.options[sel.selectedIndex].dataset.name;
+    const { error } = await db.from("tasks").insert({ assigner_id: currentUserId, assigner_name: currentName, assignee_id: sel.value, assignee_name: assigneeName, title: title, due_date: due || null });
+    if (error) { st.textContent = "依頼できませんでした。"; return; }
+    await db.from("dm_messages").insert({ sender_id: currentUserId, recipient_id: sel.value, sender_name: currentName, recipient_name: assigneeName, content: "📋 タスクを依頼しました\n" + title + (due ? "（期限：" + due + "）" : "") });
+    document.getElementById("taskTitle").value = "";
+    document.getElementById("taskDue").value = "";
+    st.textContent = "依頼しました。";
+    loadTasks();
+  });
   document.getElementById("thanksMine").addEventListener("click", function () { thanksView = "mine"; document.getElementById("thanksMine").classList.add("active"); document.getElementById("thanksAll").classList.remove("active"); loadThanks(); });
   document.getElementById("thanksAll").addEventListener("click", function () { thanksView = "all"; document.getElementById("thanksAll").classList.add("active"); document.getElementById("thanksMine").classList.remove("active"); loadThanks(); });
   document.getElementById("thanksMonth").addEventListener("change", loadThanks);
@@ -398,6 +483,7 @@
         if (oa !== ob) return oa - ob;
         return a.name.localeCompare(b.name, "ja");
       });
+    document.getElementById("taskAssignee").innerHTML = partners.map(function (p) { const display = (p.surname && surnameCount[p.surname] === 1) ? p.surname : p.name; return '<option value="' + p.id + '" data-name="' + escapeHtml(p.name) + '">' + escapeHtml(display) + "</option>"; }).join("");
     const row = document.getElementById("chipRow");
     row.innerHTML = partners.map(function (p) {
       const display = (p.surname && surnameCount[p.surname] === 1) ? p.surname : p.name;
@@ -514,11 +600,15 @@
     await loadSettings();
     await setupNav();
     if (!(await featureGuard("chat"))) return;
+    if (window.__features && !window.__features.tasks) {
+      document.getElementById("tabTasks").style.display = "none";
+    }
     if (window.__features && !window.__features.thanks) {
       document.getElementById("tabThanks").style.display = "none";
       document.getElementById("sendCardBtn").style.display = "none";
     }
     if (location.hash === "#thanks") setMode("thanks");
+    if (location.hash === "#tasks") setMode("tasks");
     resetIdle();
     loadPartners();
     try {

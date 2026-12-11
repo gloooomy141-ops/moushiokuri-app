@@ -185,12 +185,13 @@
       supplies: map.feature_supplies !== "false",
       chat: map.feature_chat !== "false",
       thanks: map.feature_thanks !== "false",
+      tasks: map.feature_tasks !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -202,6 +203,7 @@
         meals: { href: "meals.html", label: "食事" },
         sales: { href: "sales.html", label: "販売" },
         chat: { href: "dm.html", label: "DM", badge: true },
+        tasks: { href: "dm.html#tasks", label: "タスク" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
@@ -246,6 +248,7 @@
     sales: { group: "記録・共有", href: "sales.html", icon: "🛍️", title: "物品販売", sub: "入居者への販売登録と月間集計" },
     chat: { group: "連絡", href: "dm.html", icon: "💬", title: "社内チャット", sub: "全体連絡ルーム・個人DM", badge: "chatBadge" },
     thanks: { group: "連絡", href: "dm.html#thanks", icon: "💌", title: "サンクスカード", sub: "社内メンバーへ感謝のメッセージ" },
+    tasks: { group: "連絡", href: "dm.html#tasks", icon: "📋", title: "タスク依頼", sub: "期限付きのお願い・やること", badge: "tasksBadge" },
     shifts: { group: "管理・確認", href: "shifts.html", icon: "🗓️", title: "シフト・希望休", sub: "シフト表と希望休・有給", badge: "shiftsBadge" },
     supplies: { group: "管理・確認", href: "supplies.html", icon: "📦", title: "備品在庫", sub: "在庫の使用・補充・発注", badge: "supplyBadge" },
     master: { group: "管理・確認", href: "master.html", icon: "⚙️", title: "マスタ管理", sub: "入居者・カテゴリー・商品・備品・職員", adminOnly: true }
@@ -273,6 +276,16 @@
     }).join("");
   }
   async function loadBadges() {
+    if (window.__features && window.__features.tasks) {
+      const { data: myTasks } = await db.from("tasks").select("id, due_date").eq("assignee_id", currentUserId).eq("done", false);
+      const el = document.getElementById("tasksBadge");
+      if (el && myTasks && myTasks.length) {
+        const today = localDateStr(new Date());
+        const overdue = myTasks.some(function (t) { return t.due_date && t.due_date < today; });
+        el.textContent = overdue ? "期限切れあり " + myTasks.length : String(myTasks.length);
+        el.style.display = "inline-block";
+      }
+    }
     const { data: handovers, error } = await db.from("handovers").select("id");
     if (error) { if (isNetworkError(error)) showOffline(true); return; }
     showOffline(false);

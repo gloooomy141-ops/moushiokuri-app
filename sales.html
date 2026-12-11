@@ -213,12 +213,13 @@
       supplies: map.feature_supplies !== "false",
       chat: map.feature_chat !== "false",
       thanks: map.feature_thanks !== "false",
+      tasks: map.feature_tasks !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -230,6 +231,7 @@
         meals: { href: "meals.html", label: "食事" },
         sales: { href: "sales.html", label: "販売" },
         chat: { href: "dm.html", label: "DM", badge: true },
+        tasks: { href: "dm.html#tasks", label: "タスク" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
