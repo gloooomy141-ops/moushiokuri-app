@@ -177,6 +177,7 @@
   let roster = [];
   let likeMapCache = {};
   let allLikes = [];
+  let allThanks = [];
   let appendMapCache = {};
   let viewYear = new Date().getFullYear();
   let viewMonth = new Date().getMonth();
@@ -320,6 +321,8 @@
     }
     const { data: likesData } = await db.from("likes").select("handover_id, user_id, created_at");
     allLikes = likesData || [];
+    const { data: thanksData } = await db.from("thanks_cards").select("recipient_name, created_at");
+    allThanks = thanksData || [];
     likeMapCache = {};
     allLikes.forEach(function (l) {
       if (!likeMapCache[l.handover_id]) likeMapCache[l.handover_id] = [];
@@ -672,17 +675,26 @@
       if (!post) return;
       points[post.author] = (points[post.author] || 0) + 1;
     });
-    const ranked = Object.keys(points).map(function (name) { return { name: name, pts: points[name] }; })
+    const cardCounts = {};
+    allThanks.forEach(function (tc) {
+      if (!viewAll) {
+        const d = new Date(tc.created_at);
+        if (d.getFullYear() !== viewYear || d.getMonth() !== viewMonth) return;
+      }
+      points[tc.recipient_name] = (points[tc.recipient_name] || 0) + 3;
+      cardCounts[tc.recipient_name] = (cardCounts[tc.recipient_name] || 0) + 1;
+    });
+    const ranked = Object.keys(points).map(function (name) { return { name: name, pts: points[name], cards: cardCounts[name] || 0 }; })
       .sort(function (a, b) { return b.pts - a.pts || a.name.localeCompare(b.name, "ja"); })
       .slice(0, 3);
-    const title = viewAll ? "全期間のいいねランキング" : (viewYear + "年" + (viewMonth + 1) + "月のいいねランキング");
+    const title = viewAll ? "全期間のランキング（いいね＋サンクスカード）" : (viewYear + "年" + (viewMonth + 1) + "月のランキング（いいね＋サンクスカード）");
     if (!ranked.length) {
-      rankingEl.innerHTML = '<div class="ranking-title">♥ ' + title + '</div><div>まだいいねがありません</div>';
+      rankingEl.innerHTML = '<div class="ranking-title">♥ ' + title + '</div><div>まだポイントがありません</div>';
       return;
     }
     const medals = ["🥇", "🥈", "🥉"];
     rankingEl.innerHTML = '<div class="ranking-title">♥ ' + title + '</div>' + ranked.map(function (r, i) {
-      return '<div class="ranking-row">' + medals[i] + ' ' + (i + 1) + '位 ' + escapeHtml(displayNameOf(r.name)) + 'さん（' + r.pts + 'pt）</div>';
+      return '<div class="ranking-row">' + medals[i] + ' ' + (i + 1) + '位 ' + escapeHtml(displayNameOf(r.name)) + 'さん（' + r.pts + 'pt' + (r.cards ? '・カード' + r.cards + '枚' : '') + '）</div>';
     }).join("");
   }
     async function loadMasters() {

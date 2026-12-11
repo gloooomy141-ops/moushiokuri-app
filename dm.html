@@ -37,6 +37,21 @@
   .msg-meta { font-size: 11px; color: #666666; margin-top: 2px; }
   .send-row { display: flex; gap: 8px; }
   .send-row textarea { flex: 1; }
+  .card-btn { margin-top: 8px; background: linear-gradient(90deg, #e8436b, #f59e0b); color: #ffffff; border: none; border-radius: 10px; padding: 12px 18px; font-weight: bold; cursor: pointer; }
+  .thanks-stats { display: flex; gap: 8px; margin: 12px 0; }
+  .thanks-stat { flex: 1; border: 1px solid #f3c6d3; background: #fff5f8; border-radius: 10px; padding: 12px; }
+  .thanks-stat-label { font-size: 13px; color: #b23a5e; font-weight: bold; }
+  .thanks-stat-value { font-size: 24px; font-weight: bold; margin-top: 4px; }
+  .thanks-card { border: 1px solid #f3c6d3; background: #fff5f8; border-radius: 12px; padding: 12px; margin: 10px 0; }
+  .thanks-head { display: flex; align-items: center; gap: 10px; }
+  .thanks-avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #e8436b); color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; flex: none; }
+  .thanks-from { font-weight: bold; }
+  .thanks-date { font-size: 12px; color: #666666; }
+  .thanks-msg { background: #ffffff; border-radius: 10px; padding: 10px; margin-top: 8px; white-space: pre-wrap; word-break: break-word; }
+  body.dark .thanks-stat { background: #2e1a22; border-color: #6b2a44; }
+  body.dark .thanks-card { background: #2e1a22; border-color: #6b2a44; }
+  body.dark .thanks-msg { background: #242424; }
+  body.dark .thanks-date { color: #aaaaaa; }
   .logo { width: 40px; height: 40px; border-radius: 8px; vertical-align: middle; margin-right: 8px; }
   body.zoom-large { zoom: 1.15; }
   body.zoom-xlarge { zoom: 1.3; }
@@ -86,12 +101,26 @@
 <div class="mode-tabs">
   <button type="button" id="tabGroup">👥 全体連絡ルーム<span id="groupBadge" class="chip-badge" style="display:none"></span></button>
   <button type="button" id="tabDm" class="active">💬 個人DM</button>
+  <button type="button" id="tabThanks">💌 サンクスカード</button>
 </div>
 <div id="chipRow" class="chip-row"></div>
 <div id="emptyBox" class="empty-box">
   <div class="empty-icon">💬</div>
   <div class="empty-title">相手を選んでください</div>
   <div class="empty-note">個人DMは送信者と受信者のみが閲覧できます</div>
+</div>
+<div id="thanksSection" style="display:none">
+  <p class="subtitle">メンバー同士で感謝を送り合えます。受け取った1枚ごとにランキングへ+3pt加算されます</p>
+  <div class="thanks-stats">
+    <div class="thanks-stat"><div class="thanks-stat-label">💗 今月受け取ったカード</div><div class="thanks-stat-value" id="myCardCount">0 枚</div></div>
+    <div class="thanks-stat"><div class="thanks-stat-label">✨ ランキング加算ポイント</div><div class="thanks-stat-value" id="myCardPoints">＋0 pt</div></div>
+  </div>
+  <div class="mode-tabs">
+    <button type="button" id="thanksMine" class="active">受信したカード</button>
+    <button type="button" id="thanksAll">全員の履歴</button>
+  </div>
+  <label>表示する月 <input type="month" id="thanksMonth"></label>
+  <div id="thanksList"></div>
 </div>
 <div id="chatSection" style="display:none">
   <h2 id="chatTitle"></h2>
@@ -100,6 +129,7 @@
     <textarea id="dmInput" rows="2" placeholder="メッセージを入力"></textarea>
     <button type="button" id="sendBtn">送信</button>
   </div>
+  <button type="button" id="sendCardBtn" class="card-btn">💌 感謝カードを送る</button>
   <p id="dmStatus"></p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -203,12 +233,19 @@
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
 
+  let thanksView = "mine";
   function setMode(next) {
     mode = next;
     document.getElementById("tabGroup").classList.toggle("active", mode === "group");
     document.getElementById("tabDm").classList.toggle("active", mode === "dm");
+    document.getElementById("tabThanks").classList.toggle("active", mode === "thanks");
     document.getElementById("chipRow").style.display = mode === "dm" ? "flex" : "none";
-    if (mode === "group") {
+    document.getElementById("thanksSection").style.display = mode === "thanks" ? "block" : "none";
+    if (mode === "thanks") {
+      document.getElementById("chatSection").style.display = "none";
+      document.getElementById("emptyBox").style.display = "none";
+      loadThanks();
+    } else if (mode === "group") {
       openGroup();
     } else if (currentPartnerId) {
       openChat(currentPartnerId, currentPartnerName);
@@ -219,6 +256,62 @@
   }
   document.getElementById("tabGroup").addEventListener("click", function () { setMode("group"); });
   document.getElementById("tabDm").addEventListener("click", function () { setMode("dm"); });
+  document.getElementById("tabThanks").addEventListener("click", function () { setMode("thanks"); });
+  document.getElementById("thanksMine").addEventListener("click", function () { thanksView = "mine"; document.getElementById("thanksMine").classList.add("active"); document.getElementById("thanksAll").classList.remove("active"); loadThanks(); });
+  document.getElementById("thanksAll").addEventListener("click", function () { thanksView = "all"; document.getElementById("thanksAll").classList.add("active"); document.getElementById("thanksMine").classList.remove("active"); loadThanks(); });
+  document.getElementById("thanksMonth").addEventListener("change", loadThanks);
+
+  async function loadThanks() {
+    const monthInput = document.getElementById("thanksMonth");
+    if (!monthInput.value) {
+      const now = new Date();
+      monthInput.value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    }
+    const parts = monthInput.value.split("-");
+    const y = Number(parts[0]), mo = Number(parts[1]) - 1;
+    const { data, error } = await db.from("thanks_cards").select("*").order("created_at", { ascending: false }).limit(300);
+    const list = document.getElementById("thanksList");
+    if (error) { if (isNetworkError(error)) showOffline(true); return; }
+    showOffline(false);
+    const inMonth = function (iso) { const d = new Date(iso); return d.getFullYear() === y && d.getMonth() === mo; };
+    const mineThisMonth = (data || []).filter(function (c) { return c.recipient_id === currentUserId && inMonth(c.created_at); });
+    document.getElementById("myCardCount").textContent = mineThisMonth.length + " 枚";
+    document.getElementById("myCardPoints").textContent = "＋" + (mineThisMonth.length * 3) + " pt";
+    let rows = (data || []).filter(function (c) { return inMonth(c.created_at); });
+    if (thanksView === "mine") rows = rows.filter(function (c) { return c.recipient_id === currentUserId; });
+    if (rows.length === 0) { list.innerHTML = "<p>この月のカードはありません。</p>"; return; }
+    list.innerHTML = rows.map(function (c) {
+      const d = new Date(c.created_at);
+      const dateStr = (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      const initial = escapeHtml(c.sender_name.charAt(0));
+      const toLine = thanksView === "all" ? " → " + escapeHtml(c.recipient_name) + " さんへ" : "";
+      return '<div class="thanks-card"><div class="thanks-head"><div class="thanks-avatar">' + initial + '</div><div><div class="thanks-from">' + escapeHtml(c.sender_name) + toLine + '</div><div class="thanks-date">' + dateStr + '</div></div></div><div class="thanks-msg">' + escapeHtml(c.message) + "</div></div>";
+    }).join("");
+  }
+
+  document.getElementById("sendCardBtn").addEventListener("click", async function () {
+    if (mode !== "dm" || !currentPartnerId) return;
+    const msg = prompt(currentPartnerName + " さんへの感謝のメッセージを入力してください");
+    if (!msg || !msg.trim()) return;
+    const { error } = await db.from("thanks_cards").insert({
+      sender_id: currentUserId,
+      recipient_id: currentPartnerId,
+      sender_name: currentName,
+      recipient_name: currentPartnerName,
+      message: msg.trim()
+    });
+    const st = document.getElementById("dmStatus");
+    if (error) { st.textContent = "エラー: " + error.message; return; }
+    await db.from("dm_messages").insert({
+      sender_id: currentUserId,
+      recipient_id: currentPartnerId,
+      sender_name: currentName,
+      recipient_name: currentPartnerName,
+      content: "💌 感謝カードを送りました\n" + msg.trim()
+    });
+    st.textContent = "感謝カードを送りました。";
+    loadMessages();
+  });
 
   async function loadPartners() {
     const { data: profs, error } = await db.from("profiles").select("id, name, surname, role");
@@ -262,6 +355,7 @@
     document.getElementById("emptyBox").style.display = "none";
     document.getElementById("chatSection").style.display = "block";
     document.getElementById("chatTitle").textContent = "全体連絡ルーム";
+    document.getElementById("sendCardBtn").style.display = "none";
     await markGroupRead();
     await loadGroupMessages();
     loadPartners();
@@ -287,6 +381,7 @@
     document.getElementById("emptyBox").style.display = "none";
     document.getElementById("chatSection").style.display = "block";
     document.getElementById("chatTitle").textContent = partnerName + " さんとのDM";
+    document.getElementById("sendCardBtn").style.display = "inline-block";
     await db.from("dm_messages").update({ read_at: new Date().toISOString() })
       .eq("recipient_id", currentUserId).eq("sender_id", partnerId).is("read_at", null);
     await loadMessages();
