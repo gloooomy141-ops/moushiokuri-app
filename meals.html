@@ -347,7 +347,7 @@
         total += count * mealPrices[type];
         return type + " " + count + "食";
       });
-      return '<div class="stop-row"><span>' + escapeHtml(resLabel(r)) + "</span><span>" + parts.join(" ／ ") + " ／ ¥" + total.toLocaleString("ja-JP") + "</span></div>";
+      return '<div class="stop-row"><span>' + escapeHtml(resLabel(r)) + "<br>" + parts.join(" ／ ") + " ／ ¥" + total.toLocaleString("ja-JP") + "</span></div>";
     });
     document.getElementById("monthBox").innerHTML = "<b>" + year + "年" + month + "月の入居者別食事代（" + lastDay + "日まで）</b>" + lines.join("");
   }
