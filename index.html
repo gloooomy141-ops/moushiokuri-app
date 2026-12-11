@@ -30,6 +30,8 @@
   .ranking-title { font-weight: bold; color: #b0235a; margin-bottom: 4px; }
   .ranking-row { font-size: 15px; }
   .card.pinned { border: 2px solid #e8a13a; background: #fffaf0; }
+  .offline-banner { display: none; background: #fdeeda; border: 2px solid #e8a13a; color: #7a4a00; border-radius: 8px; padding: 12px; margin: 12px 0; font-size: 16px; font-weight: bold; }
+  .offline-banner button { width: auto; font-size: 14px; padding: 6px 14px; margin-top: 8px; }
   .appends { margin-top: 8px; }
   .append-item { background: #f4f8ff; border-left: 3px solid #7aa7e8; padding: 6px 8px; margin: 6px 0; border-radius: 0 6px 6px 0; }
   .append-meta { font-size: 11px; color: #666; margin-top: 2px; }
@@ -50,6 +52,7 @@
 <body>
 <div class="topbar"><span id="userInfo"></span><button id="logoutBtn" type="button">ログアウト</button></div>
 <h1>申し送り練習（ダミーデータのみ）</h1>
+<div id="offlineBanner" class="offline-banner">⚠ つながりません。紙の連絡ノートに書いておいてください。つながったら、ここから入力し直してください。<br><button type="button" id="offlineRetry">もう一度つなぐ</button></div>
 <div id="myUnchecked"></div>
 
 <form id="form">
@@ -168,12 +171,30 @@
     ["click", "keydown", "touchstart", "wheel"].forEach(function (ev) {
     document.addEventListener(ev, resetIdle, { passive: true });
   });
+  function isNetworkError(error) {
+    if (!navigator.onLine) return true;
+    const m = (error && error.message) || "";
+    return /failed to fetch|network|load failed/i.test(m);
+  }
+  function showOffline(on) {
+    const b = document.getElementById("offlineBanner");
+    if (b) b.style.display = on ? "block" : "none";
+  }
+  window.addEventListener("offline", function () { showOffline(true); });
+  window.addEventListener("online", function () { showOffline(false); });
+  if (!navigator.onLine) showOffline(true);
+  document.getElementById("offlineRetry").addEventListener("click", function () { load(); });
   async function load() {
     const { data, error } = await db
       .from("handovers")
       .select("*")
       .order("id", { ascending: false });
-    if (error) { list.textContent = "読み込み失敗: " + error.message; return; }
+    if (error) {
+      if (isNetworkError(error)) { showOffline(true); list.textContent = "つながりません。紙の連絡ノートに書いておいてください。"; }
+      else { list.textContent = "読み込み失敗: " + error.message; }
+      return;
+    }
+    showOffline(false);
     if (!data.length) { list.textContent = "まだ申し送りがありません。"; return; }
     const confMap = {};
         const confRes = await db.from("confirmations").select("*").order("created_at", { ascending: true });
@@ -636,7 +657,11 @@
       .insert({ author: currentName, target: target, content: content, created_by: currentUserId, category_id: catVal ? Number(catVal) : null, link_url: urlVal || null })
       .select("id")
       .single();
-    if (error) { status.textContent = "保存失敗: " + error.message; return; }
+    if (error) {
+      if (isNetworkError(error)) { showOffline(true); status.textContent = "保存できませんでした。つながったら、もう一度保存を押してください（書いた内容はそのまま残っています）。"; }
+      else { status.textContent = "保存失敗: " + error.message; }
+      return;
+    }
     if (ins && ins.id) {
       await db.from("confirmations")
         .insert({ handover_id: ins.id, user_id: currentUserId, user_name: currentName });

@@ -19,6 +19,8 @@
   .badge-on { color: #0a7d33; border: 1px solid #0a7d33; }
   .badge-off { color: #b26a00; border: 1px solid #b26a00; }
   .move-btn { min-width: 36px; font-size: 14px; }
+  .offline-banner { display: none; background: #fdeeda; border: 2px solid #e8a13a; color: #7a4a00; border-radius: 8px; padding: 12px; margin: 12px 0; font-size: 16px; font-weight: bold; }
+  .offline-banner button { width: auto; font-size: 14px; padding: 6px 14px; margin-top: 8px; }
   .move-btn:disabled { opacity: 0.3; }
   .nav { margin-bottom: 16px; }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -30,6 +32,7 @@
 <div class="topbar"><span id="userInfo"></span><button id="logoutBtn" type="button">ログアウト</button></div>
 <p class="nav"><a href="index.html">← 申し送りへ戻る</a></p>
 <h1>マスタ管理（ダミーデータのみ）</h1>
+<div id="offlineBanner" class="offline-banner">⚠ つながりません。紙の連絡ノートに書いておいてください。つながったら、ここから入力し直してください。<br><button type="button" id="offlineRetry">もう一度つなぐ</button></div>
 
 <form id="masterForm">
   <label>種類
@@ -133,13 +136,31 @@
   ["click", "keydown", "touchstart", "wheel"].forEach(function (ev) {
     document.addEventListener(ev, resetIdle, { passive: true });
   });
+  function isNetworkError(error) {
+    if (!navigator.onLine) return true;
+    const m = (error && error.message) || "";
+    return /failed to fetch|network|load failed/i.test(m);
+  }
+  function showOffline(on) {
+    const b = document.getElementById("offlineBanner");
+    if (b) b.style.display = on ? "block" : "none";
+  }
+  window.addEventListener("offline", function () { showOffline(true); });
+  window.addEventListener("online", function () { showOffline(false); });
+  if (!navigator.onLine) showOffline(true);
+  document.getElementById("offlineRetry").addEventListener("click", function () { location.reload(); });
   async function loadMasters() {
     const { data, error } = await db
       .from("masters")
       .select("*")
       .order("sort", { ascending: true })
       .order("id", { ascending: true });
-    if (error) { masterList.textContent = "マスタ読み込み失敗: " + error.message; return; }
+    if (error) {
+      if (isNetworkError(error)) { showOffline(true); masterList.textContent = "つながりません。紙の連絡ノートに書いておいてください。"; }
+      else { masterList.textContent = "マスタ読み込み失敗: " + error.message; }
+      return;
+    }
+    showOffline(false);
     mastersCache = data;
         
     const targets = data.filter(function (m) { return m.category === "target"; });

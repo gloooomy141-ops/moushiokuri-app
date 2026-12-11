@@ -49,7 +49,11 @@
     msg.textContent = "ログイン中…";
     const { error } = await db.auth.signInWithPassword({ email: email, password: password });
     if (error) {
-    msg.textContent = "IDかパスワードが違います。";
+    if (!navigator.onLine || /failed to fetch|network|load failed/i.test(error.message || "")) {
+      msg.textContent = "つながりません。通信を確認して、もう一度試してください。";
+    } else {
+      msg.textContent = "IDかパスワードが違います。";
+    }
       return;
     }
     location.href = "index.html";
