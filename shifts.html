@@ -114,6 +114,22 @@
   .balance-box { border: 1px solid #a5d6a7; background: #f1f8e9; border-radius: 10px; padding: 12px; margin: 10px 0; }
   body.dark .req-row { background: #242424; border-color: #444444; }
   body.dark .balance-box { background: #1b2a1b; }
+  .grid-wrap { overflow-x: auto; border: 1px solid #cccccc; border-radius: 10px; }
+  table.req-grid { border-collapse: collapse; font-size: 13px; }
+  table.req-grid th, table.req-grid td { border: 1px solid #dddddd; padding: 2px; text-align: center; min-width: 30px; }
+  table.req-grid th.name-col, table.req-grid td.name-col { position: sticky; left: 0; background: #f5f5f5; min-width: 64px; text-align: left; padding: 4px 6px; font-weight: bold; }
+  table.req-grid td.mine { background: #fffde7; }
+  table.req-grid .sun { color: #c62828; }
+  table.req-grid .sat { color: #1565c0; }
+  table.req-grid .count-hot { background: #ffe0b2; font-weight: bold; }
+  .cell-btn { width: 100%; min-height: 30px; border: none; background: transparent; font-size: 14px; font-weight: bold; cursor: pointer; padding: 2px 0; }
+  .cell-pending { color: #e65100; }
+  .cell-ok { background: #2e7d32; color: #ffffff; border-radius: 6px; }
+  .cell-ng { color: #9e9e9e; text-decoration: line-through; }
+  .cell-sym { font-weight: bold; }
+  #cellPanel { border: 2px solid #1565c0; border-radius: 10px; padding: 12px; margin: 10px 0; background: #e3f2fd; }
+  body.dark table.req-grid th.name-col, body.dark table.req-grid td.name-col { background: #2a2a2a; }
+  body.dark #cellPanel { background: #16283d; }
 </style>
 </head>
 <body>
@@ -146,25 +162,18 @@
 
 <div id="requestSection" style="display:none">
 <div id="balanceBox" class="balance-box"></div>
-<h3>希望休・有給を申請する</h3>
-<label>希望日 <input type="date" id="reqDate"></label>
-<label>種類 <select id="reqKind">
-<option>希望休</option>
-<option>有給</option>
-<option>リフレッシュ休暇</option>
-<option>冬休み</option>
-</select></label>
-<label>メモ（任意） <input type="text" id="reqNote" placeholder="例：通院のため"></label>
-<button type="button" id="reqBtn">申請する</button>
+<div class="month-nav">
+  <button type="button" id="reqPrevMonth">◀ 前の月</button>
+  <b id="reqMonthLabel"></b>
+  <button type="button" id="reqNextMonth">次の月 ▶</button>
+</div>
+<p class="mc-meta">自分の行のマスをタップして希望を入れてください。上の数字はその日に希望している人数です。</p>
+<div class="grid-wrap"><table class="req-grid" id="reqGrid"></table></div>
+<div id="cellPanel" style="display:none"></div>
 <p id="reqStatus"></p>
-<h3>自分の申請</h3>
-<div id="myRequests"></div>
 <div id="adminSection" style="display:none">
-<h3>申請の承認（管理者）</h3>
-<label>表示する月 <input type="month" id="adminMonth"></label>
+<h3>承認待ち（管理者）</h3>
 <div id="adminRequests"></div>
-<h3>日ごとの希望者（管理者）</h3>
-<div id="daySummary"></div>
 <h3>有給の付与日数（管理者）</h3>
 <div id="grantList"></div>
 </div>
@@ -427,47 +436,78 @@
     return requests.filter(function (r) { return r.user_id === currentUserId && r.kind === "有給" && r.status === "承認" && fiscalYear(r.request_date) === fy; });
   }
 
+  const KIND_SYMBOLS = { "希望休": "休", "有給": "有", "リフレッシュ休暇": "リ", "冬休み": "冬" };
+  let reqYear = 0, reqMonth = 0;
+
+  function reqMonthStr() { return reqYear + "-" + String(reqMonth).padStart(2, "0"); }
+
   function renderRequests() {
     const fy = fiscalYear(localDateStr(new Date()));
     const used = myUsedLeave();
     const granted = grants[currentUserId] || 0;
     document.getElementById("balanceBox").innerHTML = "<b>有給（" + fy + "年度）</b>：付与 " + granted + "日 ／ 使用 " + used.length + "日 ／ <b>残り " + (granted - used.length) + "日</b>"
       + (used.length ? '<div class="mc-meta">使用日：' + used.map(function (r) { return escapeHtml(r.request_date); }).join("、") + "</div>" : "");
-    const mine = requests.filter(function (r) { return r.user_id === currentUserId; });
-    document.getElementById("myRequests").innerHTML = mine.map(function (r) {
-      return '<div class="req-row">' + escapeHtml(r.request_date) + ' <span class="kind-badge">' + escapeHtml(r.kind) + "</span> " + statusBadge(r.status)
-        + (r.note ? '<div class="mc-meta">' + escapeHtml(r.note) + "</div>" : "")
-        + (r.status === "申請中" ? ' <button type="button" data-cancel="' + r.id + '">取り消す</button>' : "")
-        + (r.decided_by_name ? '<div class="mc-meta">決定：' + escapeHtml(displayNameOf(r.decided_by_name)) + "</div>" : "")
-        + "</div>";
-    }).join("") || "<p>申請はまだありません。</p>";
-    document.querySelectorAll("[data-cancel]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        if (!confirm("この申請を取り消しますか？")) return;
-        await db.from("shift_requests").delete().eq("id", Number(btn.dataset.cancel));
-        loadAll();
+    document.getElementById("reqMonthLabel").textContent = reqYear + "年" + reqMonth + "月";
+    const daysInMonth = new Date(reqYear, reqMonth, 0).getDate();
+    const ym = reqMonthStr();
+    const monthReqs = requests.filter(function (r) { return r.request_date.startsWith(ym); });
+    const byKey = {};
+    monthReqs.forEach(function (r) { byKey[r.user_id + "|" + r.request_date] = r; });
+    const counts = {};
+    monthReqs.forEach(function (r) { if (r.status !== "却下") counts[r.request_date] = (counts[r.request_date] || 0) + 1; });
+    let html = "<tr><th class='name-col'>職員</th>";
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dow = new Date(reqYear, reqMonth - 1, d).getDay();
+      const cls = dow === 0 ? "sun" : dow === 6 ? "sat" : "";
+      html += "<th class='" + cls + "'>" + d + "<br>" + "日月火水木金土"[dow] + "</th>";
+    }
+    html += "</tr><tr><td class='name-col'>希望人数</td>";
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ds = ym + "-" + String(d).padStart(2, "0");
+      const c = counts[ds] || 0;
+      html += "<td class='" + (c >= 3 ? "count-hot" : "") + "'>" + (c ? c : "") + "</td>";
+    }
+    html += "</tr>";
+    roster.forEach(function (person) {
+      const isMe = person.id === currentUserId;
+      html += "<tr><td class='name-col'>" + escapeHtml(person.display) + (isMe ? "（自分）" : "") + "</td>";
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = ym + "-" + String(d).padStart(2, "0");
+        const r = byKey[person.id + "|" + ds];
+        let cell = "";
+        if (r) {
+          const sym = KIND_SYMBOLS[r.kind] || "?";
+          const cls = r.status === "承認" ? "cell-ok" : r.status === "却下" ? "cell-ng" : "cell-pending";
+          cell = "<span class='cell-sym " + cls + "'>" + sym + "</span>";
+        }
+        if (isMe || currentIsAdmin) {
+          html += "<td class='" + (isMe ? "mine" : "") + "'><button type='button' class='cell-btn' data-cell='" + person.id + "|" + ds + "'>" + (cell || "・") + "</button></td>";
+        } else {
+          html += "<td>" + cell + "</td>";
+        }
+      }
+      html += "</tr>";
+    });
+    document.getElementById("reqGrid").innerHTML = html;
+    document.querySelectorAll("[data-cell]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const parts = btn.dataset.cell.split("|");
+        openCellPanel(parts[0], parts[1]);
       });
     });
     if (!currentIsAdmin) return;
-    const month = document.getElementById("adminMonth").value;
-    const list = requests.filter(function (r) { return !month || r.request_date.startsWith(month); });
-    document.getElementById("adminRequests").innerHTML = list.map(function (r) {
-      return '<div class="req-row">' + escapeHtml(displayNameOf(r.user_name)) + " ／ " + escapeHtml(r.request_date) + ' <span class="kind-badge">' + escapeHtml(r.kind) + "</span> " + statusBadge(r.status)
+    const pending = requests.filter(function (r) { return r.status === "申請中"; });
+    document.getElementById("adminRequests").innerHTML = pending.map(function (r) {
+      return '<div class="req-row">' + escapeHtml(displayNameOf(r.user_name)) + " ／ " + escapeHtml(r.request_date) + ' <span class="kind-badge">' + escapeHtml(r.kind) + "</span>"
         + (r.note ? '<div class="mc-meta">' + escapeHtml(r.note) + "</div>" : "")
-        + (r.status === "申請中" ? ' <button type="button" data-approve="' + r.id + '">承認</button> <button type="button" data-reject="' + r.id + '">却下</button>' : "")
-        + "</div>";
-    }).join("") || "<p>この月の申請はありません。</p>";
+        + ' <button type="button" data-approve="' + r.id + '">承認</button> <button type="button" data-reject="' + r.id + '">却下</button></div>';
+    }).join("") || "<p>承認待ちはありません。</p>";
     document.querySelectorAll("[data-approve]").forEach(function (btn) {
       btn.addEventListener("click", async function () { await decide(Number(btn.dataset.approve), "承認"); });
     });
     document.querySelectorAll("[data-reject]").forEach(function (btn) {
       btn.addEventListener("click", async function () { await decide(Number(btn.dataset.reject), "却下"); });
     });
-    const byDay = {};
-    list.forEach(function (r) { (byDay[r.request_date] = byDay[r.request_date] || []).push(r); });
-    document.getElementById("daySummary").innerHTML = Object.keys(byDay).sort().map(function (d) {
-      return '<div class="req-row">' + escapeHtml(d) + "：" + byDay[d].map(function (r) { return escapeHtml(displayNameOf(r.user_name)) + "（" + escapeHtml(r.kind) + "・" + r.status + "）"; }).join("、") + "</div>";
-    }).join("") || "<p>希望者はいません。</p>";
     document.getElementById("grantList").innerHTML = roster.map(function (r) {
       const usedCount = requests.filter(function (x) { return x.user_id === r.id && x.kind === "有給" && x.status === "承認" && fiscalYear(x.request_date) === fy; }).length;
       return '<div class="req-row">' + escapeHtml(r.display) + "：付与 " + '<input type="number" min="0" style="width:70px" id="grant-' + r.id + '" value="' + (grants[r.id] || 0) + '"> 日 ／ 使用 ' + usedCount + "日 ／ 残り " + ((grants[r.id] || 0) - usedCount) + '日 <button type="button" data-grant="' + r.id + '">保存</button></div>';
@@ -480,6 +520,64 @@
         loadAll();
       });
     });
+  }
+
+  function openCellPanel(userId, dateStr) {
+    const panel = document.getElementById("cellPanel");
+    const r = requests.find(function (x) { return x.user_id === userId && x.request_date === dateStr; });
+    const person = roster.find(function (x) { return x.id === userId; });
+    const isMe = userId === currentUserId;
+    let html = "<b>" + escapeHtml(person ? person.display : "") + " ／ " + escapeHtml(dateStr) + "</b>";
+    if (r) html += "<div>現在：" + escapeHtml(r.kind) + "（" + r.status + "）" + (r.note ? " ／ " + escapeHtml(r.note) : "") + "</div>";
+    if (isMe) {
+      if (r && r.status === "承認") {
+        html += "<div>承認済みのため変更できません。変更が必要な時は管理者に相談してください。</div>";
+      } else {
+        html += "<div>種類を選んでください：</div><div>"
+          + Object.keys(KIND_SYMBOLS).map(function (k) { return "<button type='button' data-kind='" + k + "'>" + KIND_SYMBOLS[k] + "（" + k + "）</button>"; }).join(" ")
+          + "</div><label>メモ（任意） <input type='text' id='cellNote' value='" + (r ? escapeHtml(r.note) : "") + "'></label>"
+          + (r ? "<div><button type='button' id='cellCancel'>この希望を取り消す</button></div>" : "");
+      }
+    } else if (currentIsAdmin && r) {
+      html += "<div><button type='button' data-decide='承認'>承認</button> <button type='button' data-decide='却下'>却下</button> <button type='button' data-decide='申請中'>申請中に戻す</button></div>";
+    }
+    html += "<div><button type='button' id='cellClose'>閉じる</button></div>";
+    panel.innerHTML = html;
+    panel.style.display = "block";
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    document.getElementById("cellClose").addEventListener("click", function () { panel.style.display = "none"; });
+    panel.querySelectorAll("[data-kind]").forEach(function (btn) {
+      btn.addEventListener("click", async function () { await setCellKind(userId, dateStr, btn.dataset.kind); });
+    });
+    const cancelBtn = document.getElementById("cellCancel");
+    if (cancelBtn) cancelBtn.addEventListener("click", async function () {
+      await db.from("shift_requests").delete().eq("id", r.id);
+      panel.style.display = "none";
+      loadAll();
+    });
+    panel.querySelectorAll("[data-decide]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        await decide(r.id, btn.dataset.decide);
+        panel.style.display = "none";
+      });
+    });
+  }
+
+  async function setCellKind(userId, dateStr, kind) {
+    const note = document.getElementById("cellNote").value.trim();
+    const r = requests.find(function (x) { return x.user_id === userId && x.request_date === dateStr; });
+    const st = document.getElementById("reqStatus");
+    let error = null;
+    if (r && r.status === "申請中") {
+      ({ error } = await db.from("shift_requests").update({ kind: kind, note: note }).eq("id", r.id));
+    } else {
+      if (r) await db.from("shift_requests").delete().eq("id", r.id);
+      ({ error } = await db.from("shift_requests").insert({ user_id: userId, user_name: currentName, request_date: dateStr, kind: kind, note: note }));
+    }
+    if (error) { st.textContent = isNetworkError(error) ? "つながりません。もう一度試してください。" : "保存できませんでした。"; return; }
+    st.textContent = "保存しました。";
+    document.getElementById("cellPanel").style.display = "none";
+    loadAll();
   }
 
   async function decide(id, status) {
@@ -496,7 +594,8 @@
   document.getElementById("tabShift").addEventListener("click", function () { setTab("shift"); });
   document.getElementById("tabRequest").addEventListener("click", function () { setTab("request"); });
   document.getElementById("shiftMonth").addEventListener("change", renderShiftFiles);
-  document.getElementById("adminMonth").addEventListener("change", renderRequests);
+  document.getElementById("reqPrevMonth").addEventListener("click", function () { reqMonth--; if (reqMonth < 1) { reqMonth = 12; reqYear--; } renderRequests(); });
+  document.getElementById("reqNextMonth").addEventListener("click", function () { reqMonth++; if (reqMonth > 12) { reqMonth = 1; reqYear++; } renderRequests(); });
 
   document.getElementById("upBtn").addEventListener("click", async function () {
     const st = document.getElementById("upStatus");
@@ -515,20 +614,6 @@
     loadAll();
   });
 
-  document.getElementById("reqBtn").addEventListener("click", async function () {
-    const st = document.getElementById("reqStatus");
-    const date = document.getElementById("reqDate").value;
-    const kind = document.getElementById("reqKind").value;
-    if (!date) { st.textContent = "希望日を選んでください。"; return; }
-    const dup = requests.some(function (r) { return r.user_id === currentUserId && r.request_date === date && r.kind === kind && r.status !== "却下"; });
-    if (dup) { st.textContent = "同じ日・同じ種類の申請が既にあります。"; return; }
-    const { error } = await db.from("shift_requests").insert({ user_id: currentUserId, user_name: currentName, request_date: date, kind: kind, note: document.getElementById("reqNote").value.trim() });
-    if (error) { st.textContent = isNetworkError(error) ? "つながりません。入力は残っています。" : "申請できませんでした。"; return; }
-    st.textContent = "申請しました。";
-    document.getElementById("reqNote").value = "";
-    loadAll();
-  });
-
   (async function () {
     if (!(await requireLogin())) return;
     await loadSettings();
@@ -539,7 +624,7 @@
     const ym = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
     document.getElementById("shiftMonth").value = ym;
     document.getElementById("upMonth").value = ym;
-    document.getElementById("adminMonth").value = ym;
+    reqYear = now.getFullYear(); reqMonth = now.getMonth() + 1;
     if (currentIsAdmin) {
       document.getElementById("shiftUploadBox").style.display = "block";
       document.getElementById("adminSection").style.display = "block";
