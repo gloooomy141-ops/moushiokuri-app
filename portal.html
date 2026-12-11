@@ -178,11 +178,12 @@
       supplies: map.feature_supplies !== "false",
       chat: map.feature_chat !== "false",
       thanks: map.feature_thanks !== "false",
-      minutes: map.feature_minutes !== "false"
+      minutes: map.feature_minutes !== "false",
+      shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "meals", "sales", "chat", "thanks", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "meals", "sales", "chat", "thanks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -190,6 +191,7 @@
       const NAV_DEFS = {
         handovers: { href: "index.html", label: "申し送り" },
         minutes: { href: "minutes.html", label: "議事録" },
+        shifts: { href: "shifts.html", label: "シフト" },
         meals: { href: "meals.html", label: "食事" },
         sales: { href: "sales.html", label: "販売" },
         chat: { href: "dm.html", label: "DM", badge: true },
@@ -203,7 +205,7 @@
       const ordered = order.filter(function (k) { return navItems.indexOf(k) >= 0 && NAV_DEFS[k]; });
       if (ordered.indexOf("portal") < 0) ordered.push("portal");
       if (ordered.indexOf("master") < 0) ordered.push("master");
-      const featureOf = { minutes: feat.minutes, meals: feat.meals, sales: feat.sales, supplies: feat.supplies, chat: feat.chat };
+      const featureOf = { minutes: feat.minutes, shifts: feat.shifts, meals: feat.meals, sales: feat.sales, supplies: feat.supplies, chat: feat.chat };
       nav.innerHTML = ordered.filter(function (k) { return featureOf[k] !== false; }).map(function (k) {
         const d = NAV_DEFS[k];
         const active = d.href === page ? ' class="active"' : "";
@@ -237,6 +239,7 @@
     sales: { group: "記録・共有", href: "sales.html", icon: "🛍️", title: "物品販売", sub: "入居者への販売登録と月間集計" },
     chat: { group: "連絡", href: "dm.html", icon: "💬", title: "社内チャット", sub: "全体連絡ルーム・個人DM", badge: "chatBadge" },
     thanks: { group: "連絡", href: "dm.html#thanks", icon: "💌", title: "サンクスカード", sub: "社内メンバーへ感謝のメッセージ" },
+    shifts: { group: "管理・確認", href: "shifts.html", icon: "🗓️", title: "シフト・希望休", sub: "シフト表と希望休・有給", badge: "shiftsBadge" },
     supplies: { group: "管理・確認", href: "supplies.html", icon: "📦", title: "備品在庫", sub: "在庫の使用・補充・発注", badge: "supplyBadge" },
     master: { group: "管理・確認", href: "master.html", icon: "⚙️", title: "マスタ管理", sub: "入居者・カテゴリー・商品・備品・職員", adminOnly: true }
   };
@@ -283,6 +286,11 @@
     const minUnconfirmed = (mins || []).filter(function (m) { return !minConfirmed.has(m.id); }).length;
     const mb = document.getElementById("minutesBadge");
     if (mb) { if (minUnconfirmed > 0) { mb.textContent = minUnconfirmed; mb.style.display = "inline-block"; } else { mb.style.display = "none"; } }
+    if (currentIsAdmin) {
+      const { data: reqs } = await db.from("shift_requests").select("id").eq("status", "申請中");
+      const sb2 = document.getElementById("shiftsBadge");
+      if (sb2) { if ((reqs || []).length > 0) { sb2.textContent = reqs.length; sb2.style.display = "inline-block"; } else { sb2.style.display = "none"; } }
+    }
     updateDmBadge();
   }
 
