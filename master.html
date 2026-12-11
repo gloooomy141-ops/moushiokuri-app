@@ -58,6 +58,14 @@
   .offline-banner { display: none; background: #fdeeda; border: 2px solid #e8a13a; color: #7a4a00; border-radius: 8px; padding: 12px; margin: 12px 0; font-size: 16px; font-weight: bold; }
   .offline-banner button { width: auto; font-size: 14px; padding: 6px 14px; margin-top: 8px; }
   .move-btn:disabled { opacity: 0.3; }
+  .chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; }
+  .chip { flex: none; padding: 10px 16px; border: 1px solid #cccccc; border-radius: 10px; background: #ffffff; font-size: 15px; cursor: pointer; }
+  .chip.selected { border-color: #14532d; background: #14532d; color: #ffffff; font-weight: bold; }
+  body.dark .chip { background: #242424; border-color: #444444; color: #eeeeee; }
+  body.dark .chip.selected { background: #14532d; color: #ffffff; }
+  .room-badge { font-size: 13px; font-weight: bold; color: #ffffff; background: #14532d; border-radius: 10px; padding: 2px 10px; margin-left: 6px; }
+  .care-badge { font-size: 12px; color: #555555; background: #eeeeee; border-radius: 10px; padding: 2px 8px; margin-left: 6px; }
+  body.dark .care-badge { background: #333333; color: #cccccc; }
   .mode-tabs { display: flex; gap: 6px; margin: 12px 0; flex-wrap: wrap; }
   .mode-tabs button { flex: 1; padding: 12px 2px; font-size: 15px; font-weight: bold; border-radius: 10px; border: 1px solid #cccccc; background: #ffffff; cursor: pointer; white-space: nowrap; }
   .mode-tabs button.active { background: #14532d; color: #ffffff; border-color: #14532d; }
@@ -90,7 +98,34 @@
   <button type="button" id="mtabSupplies">備品</button>
   <button type="button" id="mtabAccounts">職員</button>
 </div>
-<div id="sectionMasters">
+<div id="sectionResidents">
+<h2>入居者マスタ <span id="residentCount"></span></h2>
+<form id="residentForm">
+  <label>氏名
+    <input id="resName" required>
+  </label>
+  <label>部屋番号
+    <input id="resRoom" inputmode="numeric" placeholder="例：401">
+  </label>
+  <label>介護度
+    <select id="resCare">
+      <option value="">指定なし</option>
+      <option>要支援1</option>
+      <option>要支援2</option>
+      <option>要介護1</option>
+      <option>要介護2</option>
+      <option>要介護3</option>
+      <option>要介護4</option>
+      <option>要介護5</option>
+    </select>
+  </label>
+  <button type="submit">入居者を追加する</button>
+  <p id="resStatus"></p>
+</form>
+<div id="floorChips" class="chip-row"></div>
+<div id="residentList">読み込み中…</div>
+</div>
+<div id="sectionMasters" style="display:none">
 <form id="masterForm">
   <label style="display:none">種類
     <select id="masterCategory">
@@ -299,12 +334,13 @@
     ["Target", "Category", "Products", "Supplies", "Accounts"].forEach(function (t) {
       document.getElementById("mtab" + t).classList.toggle("active", t.toLowerCase() === name);
     });
-    document.getElementById("sectionMasters").style.display = (name === "target" || name === "category") ? "block" : "none";
+    document.getElementById("sectionResidents").style.display = name === "target" ? "block" : "none";
+    document.getElementById("sectionMasters").style.display = name === "category" ? "block" : "none";
     document.getElementById("sectionProducts").style.display = name === "products" ? "block" : "none";
     document.getElementById("sectionSupplies").style.display = name === "supplies" ? "block" : "none";
     document.getElementById("sectionAccounts").style.display = name === "accounts" ? "block" : "none";
-    if (name === "target" || name === "category") {
-      document.getElementById("masterCategory").value = name;
+    if (name === "category") {
+      document.getElementById("masterCategory").value = "category";
       loadMasters();
     }
   }
@@ -313,6 +349,98 @@
   document.getElementById("mtabProducts").addEventListener("click", function () { setMasterTab("products"); });
   document.getElementById("mtabSupplies").addEventListener("click", function () { setMasterTab("supplies"); });
   document.getElementById("mtabAccounts").addEventListener("click", function () { setMasterTab("accounts"); });
+  let floorFilter = "すべて";
+  let residentsCache = [];
+  function floorOf(room) {
+    const n = parseInt(room, 10);
+    if (isNaN(n) || String(room).length < 3) return "その他";
+    return Math.floor(n / 100) + "階";
+  }
+  function renderResidents() {
+    const el = document.getElementById("residentList");
+    const rows = residentsCache.slice().sort(function (a, b) {
+      return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0) || a.name.localeCompare(b.name, "ja");
+    });
+    document.getElementById("residentCount").textContent = "（" + rows.filter(function (r) { return r.active; }).length + "名登録）";
+    const floors = [];
+    rows.forEach(function (r) { const f = floorOf(r.room); if (floors.indexOf(f) === -1) floors.push(f); });
+    floors.sort(function (a, b) { return (parseInt(a, 10) || 999) - (parseInt(b, 10) || 999); });
+    const chipEl = document.getElementById("floorChips");
+    const mkChip = function (name, count) {
+      return '<button type="button" class="chip' + (floorFilter === name ? " selected" : "") + '" data-floor="' + escapeHtml(name) + '">' + escapeHtml(name) + " " + count + "</button>";
+    };
+    let chips = mkChip("すべて", rows.length);
+    floors.forEach(function (f) { chips += mkChip(f, rows.filter(function (r) { return floorOf(r.room) === f; }).length); });
+    chipEl.innerHTML = chips;
+    chipEl.querySelectorAll("[data-floor]").forEach(function (btn) {
+      btn.addEventListener("click", function () { floorFilter = btn.dataset.floor; renderResidents(); });
+    });
+    const shown = rows.filter(function (r) { return floorFilter === "すべて" || floorOf(r.room) === floorFilter; });
+    if (shown.length === 0) { el.textContent = "入居者がいません。"; return; }
+    el.innerHTML = shown.map(function (r) {
+      const badge = r.active ? '<span class="badge badge-on">有効</span>' : '<span class="badge badge-off">無効</span>';
+      return '<div class="master-row' + (r.active ? "" : " inactive") + '"><span class="master-name">' + escapeHtml(r.name)
+        + (r.room ? '<span class="room-badge">' + escapeHtml(r.room) + "</span>" : "")
+        + (r.care_level ? '<span class="care-badge">' + escapeHtml(r.care_level) + "</span>" : "")
+        + badge + "</span>"
+        + '<button type="button" data-redit="' + r.id + '">編集</button>'
+        + '<button type="button" data-rtoggle="' + r.id + '">' + (r.active ? "無効化" : "有効化") + "</button>"
+        + '<button type="button" data-rdel="' + r.id + '">削除</button></div>';
+    }).join("");
+    el.querySelectorAll("[data-redit]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const r = residentsCache.find(function (x) { return x.id === Number(btn.dataset.redit); });
+        const name = prompt("氏名", r.name); if (name === null) return;
+        const room = prompt("部屋番号", r.room); if (room === null) return;
+        const care = prompt("介護度（要支援1/要支援2/要介護1〜5、空欄で指定なし）", r.care_level); if (care === null) return;
+        const { error } = await db.from("residents").update({
+          name: name.trim() || r.name,
+          room: room.trim(),
+          care_level: care.trim()
+        }).eq("id", r.id);
+        if (error) { alert("エラー: " + error.message); return; }
+        loadResidents();
+      });
+    });
+    el.querySelectorAll("[data-rtoggle]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const r = residentsCache.find(function (x) { return x.id === Number(btn.dataset.rtoggle); });
+        const { error } = await db.from("residents").update({ active: !r.active }).eq("id", r.id);
+        if (error) { alert("エラー: " + error.message); return; }
+        loadResidents();
+      });
+    });
+    el.querySelectorAll("[data-rdel]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        if (!confirm("この入居者を削除しますか？（過去の申し送り・販売の表示は残ります）")) return;
+        const { error } = await db.from("residents").delete().eq("id", Number(btn.dataset.rdel));
+        if (error) { alert("エラー: " + error.message); return; }
+        loadResidents();
+      });
+    });
+  }
+  async function loadResidents() {
+    const { data, error } = await db.from("residents").select("*");
+    if (error) { document.getElementById("residentList").textContent = "エラー: " + error.message; return; }
+    residentsCache = data || [];
+    renderResidents();
+  }
+  document.getElementById("residentForm").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const name = document.getElementById("resName").value.trim();
+    const st = document.getElementById("resStatus");
+    if (!name) { st.textContent = "氏名を入力してください。"; return; }
+    const { error } = await db.from("residents").insert({
+      name: name,
+      room: document.getElementById("resRoom").value.trim(),
+      care_level: document.getElementById("resCare").value
+    });
+    if (error) { st.textContent = "エラー: " + error.message; return; }
+    st.textContent = "追加しました。";
+    document.getElementById("resName").value = "";
+    document.getElementById("resRoom").value = "";
+    loadResidents();
+  });
   async function loadMasters() {
     const { data, error } = await db
       .from("masters")
@@ -753,6 +881,7 @@
     setupNav();
         resetIdle();
     loadMasters();
+    loadResidents();
     loadProducts();
     loadSupplies();
         loadAccounts();

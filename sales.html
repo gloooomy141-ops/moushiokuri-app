@@ -217,12 +217,15 @@
   document.getElementById("saleQty").addEventListener("input", updatePreview);
 
   async function loadAll() {
-    const { data: targets, error: tErr } = await db.from("masters").select("*").eq("category", "target").order("sort", { ascending: true });
+    const { data: targets, error: tErr } = await db.from("residents").select("*").eq("active", true);
     if (tErr) { if (isNetworkError(tErr)) showOffline(true); return; }
     showOffline(false);
-    const residents = (targets || []).filter(function (t) { return t.active && t.name !== "全館共通"; });
+    const residents = (targets || []).slice().sort(function (a, b) {
+      return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0) || a.name.localeCompare(b.name, "ja");
+    });
     document.getElementById("saleResident").innerHTML = residents.map(function (t) {
-      return '<option value="' + escapeHtml(t.name) + '">' + escapeHtml(t.name) + "</option>";
+      const label = t.room ? t.room + " " + t.name : t.name;
+      return '<option value="' + escapeHtml(label) + '">' + escapeHtml(label) + "</option>";
     }).join("");
     const { data: supData } = await db.from("supplies").select("product_id").not("product_id", "is", null);
     linkedProductIds = (supData || []).map(function (x) { return x.product_id; });

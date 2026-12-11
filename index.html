@@ -726,15 +726,17 @@
       .order("id", { ascending: true });
     if (error) { return; }
     mastersCache = data;
-    const targets = data.filter(function (m) { return m.category === "target"; });
-
+    const { data: resData } = await db.from("residents").select("*").eq("active", true);
+    const residents = (resData || []).slice().sort(function (a, b) {
+      return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0) || a.name.localeCompare(b.name, "ja");
+    });
     const targetSel = document.getElementById("target");
-    targetSel.innerHTML = targets.map(function (m) {
-      return '<option>' + escapeHtml(m.name) + '</option>';
+    targetSel.innerHTML = ["全館共通"].concat(residents.map(function (r) {
+      return r.room ? r.room + " " + r.name : r.name;
+    })).map(function (name) {
+      return '<option>' + escapeHtml(name) + '</option>';
     }).join("");
-    if (targets.some(function (m) { return m.name === "全館共通"; })) {
-      targetSel.value = "全館共通";
-    }
+    targetSel.value = "全館共通";
     const cats = data.filter(function (m) { return m.category === "category"; });
     const catSel = document.getElementById("category");
     catSel.innerHTML = '<option value="">指定なし</option>' + cats
