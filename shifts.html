@@ -173,7 +173,7 @@
   <b id="reqMonthLabel"></b>
   <button type="button" id="reqNextMonth">次の月 ▶</button>
 </div>
-<p class="mc-meta">自分の行のマスをタップして休みの希望を入れてください。上の数字はその日に休みを希望している人数です。勤務（早・日・遅・夜・研）は管理者が入れます。夜勤の翌日は自動で「明」が入ります。</p>
+<p class="mc-meta">自分の行のマスをタップして休みの希望を入れてください。上の数字はその日に休みを希望している人数です。勤務（早・日・遅・夜・研）も希望として出せます。承認されると確定の色になります。夜勤が承認されると翌日に「明」が自動で入ります。</p>
 <div class="grid-wrap"><table class="req-grid" id="reqGrid"></table></div>
 <div id="cellPanel" style="display:none"></div>
 <p id="reqStatus"></p>
@@ -493,7 +493,7 @@
         if (r) {
           const sym = KIND_SYMBOLS[r.kind] || "?";
           let cls;
-          if (WORK_CLASSES[r.kind]) cls = WORK_CLASSES[r.kind];
+          if (WORK_CLASSES[r.kind] && r.status === "承認") cls = WORK_CLASSES[r.kind];
           else cls = r.status === "承認" ? "cell-ok" : r.status === "却下" ? "cell-ng" : "cell-pending";
           cell = "<span class='cell-sym " + cls + "'>" + sym + "</span>";
         }
@@ -513,7 +513,7 @@
       });
     });
     if (!currentIsAdmin) return;
-    const pending = requests.filter(function (r) { return r.status === "申請中" && LEAVE_KINDS.indexOf(r.kind) >= 0; });
+    const pending = requests.filter(function (r) { return r.status === "申請中"; });
     document.getElementById("adminRequests").innerHTML = pending.map(function (r) {
       return '<div class="req-row">' + escapeHtml(displayNameOf(r.user_name)) + " ／ " + escapeHtml(r.request_date) + ' <span class="kind-badge">' + escapeHtml(r.kind) + "</span>"
         + (r.note ? '<div class="mc-meta">' + escapeHtml(r.note) + "</div>" : "")
@@ -560,7 +560,8 @@
       if (r && r.status === "承認") {
         html += "<div>確定済みのため変更できません。変更が必要な時は管理者に相談してください。</div>";
       } else {
-        html += "<div>休みの希望を選んでください：</div><div>"
+        html += "<div>勤務の希望：</div><div>" + WORK_KINDS.map(function (k) { return "<button type='button' data-kind='" + k + "'>" + KIND_SYMBOLS[k] + "（" + k + "）</button>"; }).join(" ") + "</div>";
+        html += "<div>休みの希望：</div><div>"
           + LEAVE_KINDS.map(function (k) { return "<button type='button' data-kind='" + k + "'>" + KIND_SYMBOLS[k] + "（" + k + "）</button>"; }).join(" ")
           + "</div><label>メモ（任意） <input type='text' id='cellNote' value='" + (r ? escapeHtml(r.note) : "") + "'></label>"
           + (r ? "<div><button type='button' id='cellCancel'>この希望を取り消す</button></div>" : "");
@@ -634,7 +635,21 @@
   }
 
   async function decide(id, status) {
+    const r = requests.find(function (x) { return x.id === id; });
     await db.from("shift_requests").update({ status: status, decided_by_name: currentName }).eq("id", id);
+    if (r && r.kind === "夜勤") {
+      const nd = nextDateStr(r.request_date);
+      if (status === "承認") {
+        const existing = requests.find(function (x) { return x.user_id === r.user_id && x.request_date === nd; });
+        if (!existing || existing.status === "申請中") {
+          if (existing) await db.from("shift_requests").delete().eq("id", existing.id);
+          await db.from("shift_requests").insert({ user_id: r.user_id, user_name: r.user_name, request_date: nd, kind: "明け", note: AUTO_AKE_NOTE, status: "承認", decided_by_name: currentName });
+        }
+      } else {
+        const ake = requests.find(function (x) { return x.user_id === r.user_id && x.request_date === nd && x.kind === "明け" && x.note === AUTO_AKE_NOTE; });
+        if (ake) await db.from("shift_requests").delete().eq("id", ake.id);
+      }
+    }
     loadAll();
   }
 
