@@ -96,6 +96,8 @@
 <div id="myUnchecked"></div>
 
 <form id="form">
+<details class="settings-box" id="postBox">
+  <summary>新しい申し送りを書く</summary>
   <p>書いた人：<strong id="authorName">…</strong>（ログインから自動で記録されます）</p>
   <label>対象
     <select id="target">
@@ -119,6 +121,7 @@
   <button type="submit">申し送りを入れる</button>
 </form>
 <p id="status"></p>
+</details>
 <h2>一覧</h2>
 <div class="month-nav">
 <button type="button" id="prevMonth">◀ 前の月</button>
@@ -748,6 +751,7 @@
       }
     }
     status.textContent = "保存しました。";
+    document.getElementById("postBox").open = false;
     document.getElementById("content").value = "";
     document.getElementById("linkUrl").value = "";
     photoInput.value = "";
