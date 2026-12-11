@@ -511,7 +511,8 @@
       created_by_name: currentName
     });
     if (error) { st.textContent = "エラー: " + error.message; return; }
-    st.textContent = "登録しました。";
+    st.innerHTML = "登録しました。食事箋を厨房へ出してください："
+      + '<a href="mealslip.html?id=' + r.id + '"><button type="button">食事箋を印刷する</button></a>';
     loadAll();
   });
 

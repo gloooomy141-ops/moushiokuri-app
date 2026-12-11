@@ -62,18 +62,32 @@
   }
   document.getElementById("printBtn").addEventListener("click", function () { window.print(); });
 
-  function slipHtml(r, stop) {
+  function slipHtml(r, stop, latestChange) {
     const today = jpDate(new Date());
     let serviceLine = "通常提供";
     let serviceCls = "";
     if (!r.meal_service) { serviceLine = "食事提供なし"; serviceCls = "stop-note"; }
     else if (stop) { serviceLine = "食事止め中（" + escapeHtml(stop.reason) + "・" + stop.start_date + "〜" + (stop.end_date || "未定") + "）"; serviceCls = "stop-note"; }
+    let kubun = "新規・通常";
+    let changeLine = "—";
+    let applyDate = today;
+    if (stop && r.meal_service) {
+      kubun = "食事止め";
+      changeLine = escapeHtml(stop.reason) + "（" + escapeHtml(stop.meal_type) + "）";
+      applyDate = stop.start_date + " 〜 " + (stop.end_date || "未定");
+    } else if (latestChange) {
+      kubun = "食形態変更";
+      changeLine = escapeHtml(latestChange.old_form || "（なし）") + " → " + escapeHtml(latestChange.new_form) + (latestChange.reason ? "（" + escapeHtml(latestChange.reason) + "）" : "");
+      applyDate = jpDate(new Date(latestChange.created_at));
+    }
     const prohibited = [r.prohibited, r.allergy ? "アレルギー：" + r.allergy : ""].filter(Boolean).join(" ／ ");
     return '<div class="slip"><h1>食事箋</h1>'
       + '<div class="submit-date">提出日：' + today + "</div>"
       + "<table>"
       + '<tr><th>氏名</th><td class="name-cell">' + escapeHtml(r.name) + ' 様</td><th>部屋番号</th><td class="room-cell">' + escapeHtml(r.room || "—") + "</td></tr>"
       + "<tr><th>介護度</th><td>" + escapeHtml(r.care_level || "—") + '</td><th>提供区分</th><td class="' + serviceCls + '">' + serviceLine + "</td></tr>"
+      + '<tr><th>提出区分</th><td class="stop-note">' + kubun + "</td><th>適用開始日</th><td>" + applyDate + "</td></tr>"
+      + '<tr><th>変更内容</th><td colspan="3">' + changeLine + "</td></tr>"
       + '<tr><th>治療食</th><td colspan="3">' + escapeHtml(r.therapeutic_diet || "なし") + "</td></tr>"
       + "<tr><th>主食</th><td>" + escapeHtml(r.staple || "ご飯") + "（" + escapeHtml(r.staple_amount || "通常") + "）</td><th>副食</th><td>" + escapeHtml(r.meal_form || "常食") + "</td></tr>"
       + "<tr><th>朝の乳製品</th><td>" + escapeHtml(r.morning_dairy || "不要") + "</td><th>使用食具</th><td>" + escapeHtml(r.utensils || "—") + "</td></tr>"
@@ -107,7 +121,10 @@
     function activeStop(rid) {
       return stops.find(function (s) { return s.resident_id === rid && s.start_date <= today && (!s.end_date || s.end_date >= today); });
     }
-    el.innerHTML = rows.length ? rows.map(function (r) { return slipHtml(r, activeStop(r.id)); }).join("") : "対象の入居者がいません。";
+    const { data: changeData } = await db.from("meal_form_changes").select("*").order("id", { ascending: false });
+    const changes = changeData || [];
+    function latestChange(rid) { return changes.find(function (c) { return c.resident_id === rid; }); }
+    el.innerHTML = rows.length ? rows.map(function (r) { return slipHtml(r, activeStop(r.id), latestChange(r.id)); }).join("") : "対象の入居者がいません。";
   })();
 </script>
 </body>

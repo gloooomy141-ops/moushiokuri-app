@@ -199,6 +199,9 @@
 <label>経管栄養（任意・例：エネルギー 1200kcal）
   <input id="slipTube">
 </label>
+<label>備考（任意）
+  <input id="slipNote">
+</label>
 <button type="button" id="saveSlipBtn">食事箋を保存する</button>
 <p id="slipStatus"></p>
 </div>
@@ -491,6 +494,7 @@
     document.getElementById("slipDairy").value = r.morning_dairy || "不要";
     document.getElementById("slipUtensils").value = r.utensils || "";
     document.getElementById("slipTube").value = r.tube_feeding || "";
+    document.getElementById("slipNote").value = r.meal_note || "";
   }
   function renderSlipSelect() {
     const sel = document.getElementById("slipResident");
@@ -515,7 +519,8 @@
       prohibited: document.getElementById("slipProhibited").value.trim(),
       morning_dairy: document.getElementById("slipDairy").value,
       utensils: document.getElementById("slipUtensils").value.trim(),
-      tube_feeding: document.getElementById("slipTube").value.trim()
+      tube_feeding: document.getElementById("slipTube").value.trim(),
+      meal_note: document.getElementById("slipNote").value.trim()
     }).eq("id", r.id);
     if (error) { st.textContent = "エラー: " + error.message; return; }
     if (newForm !== (r.meal_form || "常食")) {
