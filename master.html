@@ -209,16 +209,23 @@
     localStorage.setItem("moushiokuri-settings", JSON.stringify(st));
     return st;
   }
+  async function groupUnreadCount() {
+    const { data: gr } = await db.from("group_reads").select("last_read_at").eq("user_id", currentUserId).maybeSingle();
+    const lastRead = gr ? gr.last_read_at : "1970-01-01T00:00:00Z";
+    const { count } = await db.from("group_messages").select("*", { count: "exact", head: true }).gt("created_at", lastRead).or("sender_id.neq." + currentUserId + ",sender_id.is.null");
+    return count || 0;
+  }
   async function updateDmBadge() {
-    const { count } = await db.from("dm_messages").select("*", { count: "exact", head: true }).eq("recipient_id", currentUserId).is("read_at", null);
+    const { count: dmCount } = await db.from("dm_messages").select("*", { count: "exact", head: true }).eq("recipient_id", currentUserId).is("read_at", null);
+    const total = (dmCount || 0) + (await groupUnreadCount());
     const badge = document.getElementById("dmBadge");
     if (!badge) return;
-    if (count && count > 0) { badge.textContent = count; badge.style.display = "inline-block"; }
+    if (total > 0) { badge.textContent = total; badge.style.display = "inline-block"; }
     else { badge.style.display = "none"; }
   }
   function setupNav() {
     updateDmBadge();
-    try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
+    try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   async function loadMasters() {
     const { data, error } = await db

@@ -107,7 +107,7 @@
   }
   window.addEventListener("offline", function () { showOffline(true); });
   window.addEventListener("online", function () { showOffline(false); });
-  document.getElementById("retryBtn").addEventListener("click", function () { loadPartners(); if (currentPartnerId) loadMessages(); });
+  document.getElementById("retryBtn").addEventListener("click", function () { loadPartners(); if (currentPartnerId === "group") loadGroupMessages(); else if (currentPartnerId) loadMessages(); });
 
   function applySettings(st) {
     document.body.classList.toggle("zoom-large", st.font_size === "large");
@@ -157,11 +157,18 @@
   }
   ["click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, resetIdle); });
 
+  async function groupUnreadCount() {
+    const { data: gr } = await db.from("group_reads").select("last_read_at").eq("user_id", currentUserId).maybeSingle();
+    const lastRead = gr ? gr.last_read_at : "1970-01-01T00:00:00Z";
+    const { count } = await db.from("group_messages").select("*", { count: "exact", head: true }).gt("created_at", lastRead).or("sender_id.neq." + currentUserId + ",sender_id.is.null");
+    return count || 0;
+  }
   async function updateDmBadge() {
-    const { count } = await db.from("dm_messages").select("*", { count: "exact", head: true }).eq("recipient_id", currentUserId).is("read_at", null);
+    const { count: dmCount } = await db.from("dm_messages").select("*", { count: "exact", head: true }).eq("recipient_id", currentUserId).is("read_at", null);
+    const total = (dmCount || 0) + (await groupUnreadCount());
     const badge = document.getElementById("dmBadge");
     if (!badge) return;
-    if (count && count > 0) { badge.textContent = count; badge.style.display = "inline-block"; }
+    if (total > 0) { badge.textContent = total; badge.style.display = "inline-block"; }
     else { badge.style.display = "none"; }
   }
   function setupNav() {
@@ -191,12 +198,17 @@
         return a.name.localeCompare(b.name, "ja");
       });
     const list = document.getElementById("partnerList");
-    if (partners.length === 0) { list.textContent = "相手がいません。"; return; }
-    list.innerHTML = partners.map(function (p) {
+    const gUnread = await groupUnreadCount();
+    const gBadge = gUnread ? '<span class="unread-badge">' + gUnread + "</span>" : "";
+    const gSel = currentPartnerId === "group" ? " selected" : "";
+    const groupRow = '<div class="partner-row' + gSel + '" data-group="1"><span>全体チャット</span>' + gBadge + "</div>";
+    if (partners.length === 0) { list.innerHTML = groupRow; list.querySelector("[data-group]").addEventListener("click", openGroup); return; }
+    list.innerHTML = groupRow + partners.map(function (p) {
       const badge = unreadMap[p.id] ? '<span class="unread-badge">' + unreadMap[p.id] + "</span>" : "";
       const sel = p.id === currentPartnerId ? " selected" : "";
       return '<div class="partner-row' + sel + '" data-partner="' + p.id + '" data-name="' + escapeHtml(p.name) + '"><span>' + escapeHtml(p.name) + "</span>" + badge + "</div>";
     }).join("");
+    list.querySelector("[data-group]").addEventListener("click", openGroup);
     list.querySelectorAll("[data-partner]").forEach(function (el) {
       el.addEventListener("click", function () { openChat(el.dataset.partner, el.dataset.name); });
     });
@@ -214,6 +226,32 @@
     updateDmBadge();
   }
 
+  async function markGroupRead() {
+    await db.from("group_reads").upsert({ user_id: currentUserId, last_read_at: new Date().toISOString() });
+  }
+  async function openGroup() {
+    currentPartnerId = "group";
+    currentPartnerName = "全体チャット";
+    document.getElementById("chatSection").style.display = "block";
+    document.getElementById("chatTitle").textContent = "全体チャット";
+    await markGroupRead();
+    await loadGroupMessages();
+    loadPartners();
+    updateDmBadge();
+  }
+  async function loadGroupMessages() {
+    const { data, error } = await db.from("group_messages").select("*").order("created_at", { ascending: true }).limit(200);
+    const box = document.getElementById("chatBox");
+    if (error) { if (isNetworkError(error)) showOffline(true); return; }
+    showOffline(false);
+    if (!data || data.length === 0) { box.innerHTML = "<p>まだメッセージはありません。</p>"; return; }
+    box.innerHTML = data.map(function (m) {
+      const mine = m.sender_id === currentUserId;
+      const time = new Date(m.created_at).toLocaleString("ja-JP");
+      return '<div class="msg ' + (mine ? "msg-mine" : "msg-theirs") + '"><span class="msg-bubble">' + escapeHtml(m.content) + '</span><div class="msg-meta">' + escapeHtml(m.sender_name) + " ／ " + time + "</div></div>";
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+  }
   async function loadMessages() {
     if (!currentPartnerId) return;
     const { data, error } = await db.from("dm_messages").select("*")
@@ -236,13 +274,20 @@
     const input = document.getElementById("dmInput");
     const content = input.value.trim();
     if (!content || !currentPartnerId) return;
-    const { error } = await db.from("dm_messages").insert({
-      sender_id: currentUserId,
-      recipient_id: currentPartnerId,
-      sender_name: currentName,
-      recipient_name: currentPartnerName,
-      content: content
-    });
+    let error = null;
+    if (currentPartnerId === "group") {
+      const res = await db.from("group_messages").insert({ sender_id: currentUserId, sender_name: currentName, content: content });
+      error = res.error;
+    } else {
+      const res = await db.from("dm_messages").insert({
+        sender_id: currentUserId,
+        recipient_id: currentPartnerId,
+        sender_name: currentName,
+        recipient_name: currentPartnerName,
+        content: content
+      });
+      error = res.error;
+    }
     const st = document.getElementById("dmStatus");
     if (error) {
       if (isNetworkError(error)) { showOffline(true); st.textContent = "送信できませんでした。つながったら、もう一度送信を押してください（書いた内容はそのまま残っています）。"; }
@@ -251,7 +296,8 @@
     }
     input.value = "";
     st.textContent = "";
-    loadMessages();
+    if (currentPartnerId === "group") { await markGroupRead(); loadGroupMessages(); }
+    else loadMessages();
   });
 
   (async function () {
@@ -260,7 +306,11 @@
     setupNav();
     resetIdle();
     loadPartners();
-    db.channel("dm-page").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, async function (payload) {
+    db.channel("dm-page").on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, async function () {
+      if (currentPartnerId === "group") { await markGroupRead(); loadGroupMessages(); }
+      loadPartners();
+      updateDmBadge();
+    }).on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, async function (payload) {
       loadPartners();
       if (currentPartnerId) {
         const row = payload.new || {};
@@ -270,7 +320,7 @@
         loadMessages();
       }
     }).subscribe();
-    setInterval(function () { loadPartners(); if (currentPartnerId) loadMessages(); }, 15000);
+    setInterval(function () { loadPartners(); if (currentPartnerId === "group") loadGroupMessages(); else if (currentPartnerId) loadMessages(); }, 15000);
   })();
 </script>
 </body>
