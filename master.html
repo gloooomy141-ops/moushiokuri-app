@@ -146,6 +146,61 @@
 </form>
 <div id="floorChips" class="chip-row"></div>
 <div id="residentList">読み込み中…</div>
+<h3>食事箋の編集</h3>
+<p class="subtitle">厨房へ出す食事箋（A5印刷）の内容です。</p>
+<label>入居者
+  <select id="slipResident"></select>
+</label>
+<label>主食
+  <select id="slipStaple">
+    <option>ご飯</option>
+    <option>軟飯</option>
+    <option>おにぎり</option>
+    <option>お粥</option>
+    <option>ペースト粥</option>
+    <option>ゼリー粥</option>
+    <option>パン</option>
+  </select>
+</label>
+<label>主食量
+  <select id="slipStapleAmount">
+    <option>通常</option>
+    <option>大盛</option>
+    <option>1/2量</option>
+  </select>
+</label>
+<label>副食（食形態）
+  <select id="slipForm">
+    <option>常食</option>
+    <option>きざみ</option>
+    <option>ミキサー</option>
+    <option>ソフト</option>
+    <option>とろみ付き</option>
+    <option>ペースト</option>
+  </select>
+</label>
+<label>治療食（任意・例：糖尿病食、減塩食）
+  <input id="slipTherapeutic">
+</label>
+<label>禁止食品（任意）
+  <input id="slipProhibited">
+</label>
+<label>朝の乳製品
+  <select id="slipDairy">
+    <option>不要</option>
+    <option>牛乳</option>
+    <option>ヨーグルト</option>
+    <option>ヤクルト</option>
+  </select>
+</label>
+<label>使用食具（任意・例：自助スプーン、滑り止めマット）
+  <input id="slipUtensils">
+</label>
+<label>経管栄養（任意・例：エネルギー 1200kcal）
+  <input id="slipTube">
+</label>
+<button type="button" id="saveSlipBtn">食事箋を保存する</button>
+<p id="slipStatus"></p>
 </div>
 <div id="sectionMasters" style="display:none">
 <form id="masterForm">
@@ -424,6 +479,59 @@
   loadFacilitySettings();
   let floorFilter = "すべて";
   let residentsCache = [];
+  function fillSlipForm() {
+    const sel = document.getElementById("slipResident");
+    const r = residentsCache.find(function (x) { return x.id === Number(sel.value); });
+    if (!r) return;
+    document.getElementById("slipStaple").value = r.staple || "ご飯";
+    document.getElementById("slipStapleAmount").value = r.staple_amount || "通常";
+    document.getElementById("slipForm").value = r.meal_form || "常食";
+    document.getElementById("slipTherapeutic").value = r.therapeutic_diet || "";
+    document.getElementById("slipProhibited").value = r.prohibited || "";
+    document.getElementById("slipDairy").value = r.morning_dairy || "不要";
+    document.getElementById("slipUtensils").value = r.utensils || "";
+    document.getElementById("slipTube").value = r.tube_feeding || "";
+  }
+  function renderSlipSelect() {
+    const sel = document.getElementById("slipResident");
+    const current = sel.value;
+    sel.innerHTML = residentsCache.map(function (r) {
+      return '<option value="' + r.id + '">' + escapeHtml((r.room ? r.room + " " : "") + r.name) + "</option>";
+    }).join("");
+    if (current) sel.value = current;
+    fillSlipForm();
+  }
+  document.getElementById("slipResident").addEventListener("change", fillSlipForm);
+  document.getElementById("saveSlipBtn").addEventListener("click", async function () {
+    const st = document.getElementById("slipStatus");
+    const r = residentsCache.find(function (x) { return x.id === Number(document.getElementById("slipResident").value); });
+    if (!r) { st.textContent = "入居者を選んでください。"; return; }
+    const newForm = document.getElementById("slipForm").value;
+    const { error } = await db.from("residents").update({
+      staple: document.getElementById("slipStaple").value,
+      staple_amount: document.getElementById("slipStapleAmount").value,
+      meal_form: newForm,
+      therapeutic_diet: document.getElementById("slipTherapeutic").value.trim(),
+      prohibited: document.getElementById("slipProhibited").value.trim(),
+      morning_dairy: document.getElementById("slipDairy").value,
+      utensils: document.getElementById("slipUtensils").value.trim(),
+      tube_feeding: document.getElementById("slipTube").value.trim()
+    }).eq("id", r.id);
+    if (error) { st.textContent = "エラー: " + error.message; return; }
+    if (newForm !== (r.meal_form || "常食")) {
+      await db.from("meal_form_changes").insert({
+        resident_id: r.id,
+        resident_name: (r.room ? r.room + " " : "") + r.name,
+        old_form: r.meal_form || "",
+        new_form: newForm,
+        reason: "食事箋編集",
+        changed_by: currentUserId,
+        changed_by_name: currentName
+      });
+    }
+    st.textContent = "保存しました。";
+    loadResidents();
+  });
   function floorOf(room) {
     const n = parseInt(room, 10);
     if (isNaN(n) || String(room).length < 3) return "その他";
@@ -507,6 +615,7 @@
     if (error) { document.getElementById("residentList").textContent = "エラー: " + error.message; return; }
     residentsCache = data || [];
     renderResidents();
+    renderSlipSelect();
   }
   document.getElementById("residentForm").addEventListener("submit", async function (ev) {
     ev.preventDefault();
