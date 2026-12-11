@@ -340,7 +340,7 @@
         for (let day = 1; day <= lastDay; day++) {
           const ds = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
           const stoppedDay = stops.some(function (s) { return s.resident_id === r.id && stopCoversDate(s, ds, type); });
-          if (stoppedDay) return;
+          if (stoppedDay) continue;
           const absentDay = monthRecords.some(function (m) { return m.resident_id === r.id && m.meal_date === ds && m.meal_type === type && m.status === "欠食"; });
           if (!absentDay) count++;
         }
