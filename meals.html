@@ -97,7 +97,7 @@
 <label>日付 <input type="date" id="mealDate"></label>
 <div class="mode-tabs" id="typeTabs"></div>
 <div class="summary-box" id="summaryBox">読み込み中…</div>
-<button type="button" class="bulk-btn" id="bulkBtn">全員提供で確認する</button>
+<p class="subtitle">基本は全員提供です。欠食や食べた量が違う時だけタップしてください。</p>
 <p id="mealStatus"></p>
 <div id="mealList">読み込み中…</div>
 <h2>食事提供なし</h2>
@@ -318,17 +318,16 @@
   function renderMeals() {
     const service = residents.filter(function (r) { return r.meal_service; });
     const noService = residents.filter(function (r) { return !r.meal_service; });
-    let confirmed = 0, absent = 0, stopped = 0;
+    let absent = 0, stopped = 0;
     service.forEach(function (r) {
       if (activeStopFor(r.id)) stopped++;
       else {
         const rec = recordFor(r.id);
-        if (rec && rec.status === "提供") confirmed++;
-        else if (rec && rec.status === "欠食") absent++;
+        if (rec && rec.status === "欠食") absent++;
       }
     });
-    const unchecked = service.length - confirmed - absent - stopped;
-    document.getElementById("summaryBox").textContent = currentType + "：提供確認 " + confirmed + "名 ／ 欠食 " + absent + "名 ／ 食事止め中 " + stopped + "名 ／ 未確認 " + unchecked + "名";
+    const served = service.length - absent - stopped;
+    document.getElementById("summaryBox").textContent = currentType + "：提供 " + served + "名 ／ 欠食 " + absent + "名 ／ 食事止め中 " + stopped + "名";
     const el = document.getElementById("mealList");
     if (service.length === 0) { el.textContent = "食事提供の入居者がいません。"; }
     else {
@@ -340,17 +339,16 @@
         if (stop) {
           cls += " stopped";
           actions = '<span class="status-label">食事止め中（' + escapeHtml(stop.reason) + "・" + stop.start_date + "〜" + (stop.end_date || "未定") + "）</span>";
-        } else if (rec) {
-          cls += rec.status === "提供" ? " done" : " absent";
-          actions = '<span class="status-label">' + (rec.status === "提供" ? "提供済" : "欠食") + "（" + escapeHtml(rec.recorded_by_name) + "）</span>";
-          if (rec.status === "提供") {
-            actions += AMOUNTS.map(function (a) {
-              return '<button type="button" class="amount-chip' + (rec.amount === a ? " selected" : "") + '" data-amount="' + a + '" data-res="' + r.id + '">' + a + "</button>";
-            }).join("");
-          }
-          actions += '<button type="button" data-cancel="' + r.id + '">取消</button>';
+        } else if (rec && rec.status === "欠食") {
+          cls += " absent";
+          actions = '<span class="status-label">欠食（' + escapeHtml(rec.recorded_by_name) + '）</span>'
+            + '<button type="button" data-cancel="' + r.id + '">提供に戻す</button>';
         } else {
-          actions = '<button type="button" data-serve="' + r.id + '">提供</button>'
+          const currentAmount = rec ? rec.amount : "完食";
+          actions = '<span class="status-label">提供</span>'
+            + AMOUNTS.map(function (a) {
+              return '<button type="button" class="amount-chip' + (currentAmount === a ? " selected" : "") + '" data-amount="' + a + '" data-res="' + r.id + '">' + a + "</button>";
+            }).join("")
             + '<button type="button" data-absent="' + r.id + '">欠食</button>';
         }
         actions += '<button type="button" data-formchange="' + r.id + '">食形態変更</button>'
@@ -371,12 +369,6 @@
             + '<span class="form-badge">提供なし</span></div>';
         }).join("")
       : "いません。";
-    el.querySelectorAll("[data-serve]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        const r = residents.find(function (x) { return x.id === Number(btn.dataset.serve); });
-        if (await saveRecord(r, "提供", "完食")) loadAll();
-      });
-    });
     el.querySelectorAll("[data-absent]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const r = residents.find(function (x) { return x.id === Number(btn.dataset.absent); });
@@ -386,6 +378,14 @@
     el.querySelectorAll("[data-amount]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const r = residents.find(function (x) { return x.id === Number(btn.dataset.res); });
+        if (btn.dataset.amount === "完食") {
+          const rec = recordFor(r.id);
+          if (!rec) return;
+          const { error } = await db.from("meals").delete().eq("id", rec.id);
+          if (error) { alert("エラー: " + error.message); return; }
+          loadAll();
+          return;
+        }
         if (await saveRecord(r, "提供", btn.dataset.amount)) loadAll();
       });
     });
@@ -433,16 +433,6 @@
       });
     });
   }
-
-  document.getElementById("bulkBtn").addEventListener("click", async function () {
-    const targets = residents.filter(function (r) { return r.meal_service && !activeStopFor(r.id) && !recordFor(r.id); });
-    if (targets.length === 0) { document.getElementById("mealStatus").textContent = "未確認の入居者はいません。"; return; }
-    if (!confirm(targets.length + "名を「提供・完食」で確認しますか？")) return;
-    for (const r of targets) {
-      if (!(await saveRecord(r, "提供", "完食"))) return;
-    }
-    loadAll();
-  });
 
   function renderStopForm() {
     const sel = document.getElementById("stopResident");
