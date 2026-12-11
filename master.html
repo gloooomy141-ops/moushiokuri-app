@@ -73,6 +73,7 @@
 <nav class="app-nav">
   <a href="index.html">申し送り</a>
   <a href="sales.html">販売</a>
+  <a href="supplies.html">備品</a>
   <a href="dm.html">DM<span id="dmBadge" class="nav-badge" style="display:none"></span></a>
   <a href="master.html" class="active" id="navMaster">マスタ</a>
 </nav>
@@ -85,6 +86,7 @@
   <button type="button" id="mtabTarget" class="active">入居者</button>
   <button type="button" id="mtabCategory">カテゴリー</button>
   <button type="button" id="mtabProducts">商品</button>
+  <button type="button" id="mtabSupplies">備品</button>
   <button type="button" id="mtabAccounts">職員</button>
 </div>
 <div id="sectionMasters">
@@ -120,6 +122,33 @@
   <p id="prodStatus"></p>
 </form>
 <div id="productList">読み込み中…</div>
+</div>
+<div id="sectionSupplies" style="display:none">
+<h2>備品マスタ</h2>
+<form id="supplyForm">
+  <label>品名
+    <input id="supName" required>
+  </label>
+  <label>カテゴリ
+    <input id="supCategory" list="supCategoryList" value="その他">
+    <datalist id="supCategoryList"></datalist>
+  </label>
+  <label>単位
+    <input id="supUnit" value="個">
+  </label>
+  <label>初期在庫
+    <input type="number" id="supStock" value="0" min="0" step="1">
+  </label>
+  <label>発注点（この数以下でアラート）
+    <input type="number" id="supReorder" value="1" min="0" step="1">
+  </label>
+  <label>発注数量（目安）
+    <input type="number" id="supOrderQty" value="1" min="1" step="1">
+  </label>
+  <button type="submit">備品を追加する</button>
+  <p id="supStatus"></p>
+</form>
+<div id="supplyList">読み込み中…</div>
 </div>
 <div id="sectionAccounts" style="display:none">
 <h2>職員アカウント</h2>
@@ -261,11 +290,12 @@
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   function setMasterTab(name) {
-    ["Target", "Category", "Products", "Accounts"].forEach(function (t) {
+    ["Target", "Category", "Products", "Supplies", "Accounts"].forEach(function (t) {
       document.getElementById("mtab" + t).classList.toggle("active", t.toLowerCase() === name);
     });
     document.getElementById("sectionMasters").style.display = (name === "target" || name === "category") ? "block" : "none";
     document.getElementById("sectionProducts").style.display = name === "products" ? "block" : "none";
+    document.getElementById("sectionSupplies").style.display = name === "supplies" ? "block" : "none";
     document.getElementById("sectionAccounts").style.display = name === "accounts" ? "block" : "none";
     if (name === "target" || name === "category") {
       document.getElementById("masterCategory").value = name;
@@ -275,6 +305,7 @@
   document.getElementById("mtabTarget").addEventListener("click", function () { setMasterTab("target"); });
   document.getElementById("mtabCategory").addEventListener("click", function () { setMasterTab("category"); });
   document.getElementById("mtabProducts").addEventListener("click", function () { setMasterTab("products"); });
+  document.getElementById("mtabSupplies").addEventListener("click", function () { setMasterTab("supplies"); });
   document.getElementById("mtabAccounts").addEventListener("click", function () { setMasterTab("accounts"); });
   async function loadMasters() {
     const { data, error } = await db
@@ -506,6 +537,94 @@
     document.getElementById("prodName").value = "";
     loadProducts();
   });
+  async function loadSupplies() {
+    const { data, error } = await db.from("supplies").select("*").order("sort", { ascending: true }).order("id", { ascending: true });
+    const el = document.getElementById("supplyList");
+    if (error) { el.textContent = "エラー: " + error.message; return; }
+    const rows = data || [];
+    const cats = [];
+    rows.forEach(function (s) { if (cats.indexOf(s.category) === -1) cats.push(s.category); });
+    document.getElementById("supCategoryList").innerHTML = cats.map(function (c) { return '<option value="' + escapeHtml(c) + '">'; }).join("");
+    if (rows.length === 0) { el.textContent = "備品がありません。"; return; }
+    el.innerHTML = rows.map(function (s, i) {
+      const badge = s.active ? '<span class="badge badge-on">有効</span>' : '<span class="badge badge-off">無効</span>';
+      return '<div class="master-row' + (s.active ? "" : " inactive") + '"><span class="master-name">' + escapeHtml(s.name) + "（" + escapeHtml(s.category) + "・在庫" + s.stock + escapeHtml(s.unit) + "・発注点" + s.reorder_point + "）" + badge + '</span>'
+        + '<button type="button" class="move-btn" data-smove2="up" data-id="' + s.id + '"' + (i === 0 ? " disabled" : "") + '>▲</button>'
+        + '<button type="button" class="move-btn" data-smove2="down" data-id="' + s.id + '"' + (i === rows.length - 1 ? " disabled" : "") + '>▼</button>'
+        + '<button type="button" data-sedit="' + s.id + '">編集</button>'
+        + '<button type="button" data-stoggle="' + s.id + '">' + (s.active ? "無効化" : "有効化") + "</button>"
+        + '<button type="button" data-sdel="' + s.id + '">削除</button></div>';
+    }).join("");
+    el.querySelectorAll("[data-smove2]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const idx = rows.findIndex(function (s) { return s.id === Number(btn.dataset.id); });
+        const swap = btn.dataset.smove2 === "up" ? idx - 1 : idx + 1;
+        if (swap < 0 || swap >= rows.length) return;
+        const reordered = rows.slice();
+        const tmp = reordered[idx]; reordered[idx] = reordered[swap]; reordered[swap] = tmp;
+        for (let i = 0; i < reordered.length; i++) {
+          await db.from("supplies").update({ sort: i + 1 }).eq("id", reordered[i].id);
+        }
+        loadSupplies();
+      });
+    });
+    el.querySelectorAll("[data-sedit]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const s = rows.find(function (x) { return x.id === Number(btn.dataset.sedit); });
+        const name = prompt("品名", s.name); if (name === null) return;
+        const category = prompt("カテゴリ", s.category); if (category === null) return;
+        const unit = prompt("単位", s.unit); if (unit === null) return;
+        const reorder = prompt("発注点（この数以下でアラート）", s.reorder_point); if (reorder === null) return;
+        const orderQty = prompt("発注数量（目安）", s.order_qty); if (orderQty === null) return;
+        const { error } = await db.from("supplies").update({
+          name: name.trim() || s.name,
+          category: category.trim() || s.category,
+          unit: unit.trim() || s.unit,
+          reorder_point: Number(reorder) || 0,
+          order_qty: Number(orderQty) || 1
+        }).eq("id", s.id);
+        if (error) { alert("エラー: " + error.message); return; }
+        loadSupplies();
+      });
+    });
+    el.querySelectorAll("[data-stoggle]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const s = rows.find(function (x) { return x.id === Number(btn.dataset.stoggle); });
+        const { error } = await db.from("supplies").update({ active: !s.active }).eq("id", s.id);
+        if (error) { alert("エラー: " + error.message); return; }
+        loadSupplies();
+      });
+    });
+    el.querySelectorAll("[data-sdel]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        if (!confirm("この備品を削除しますか？（履歴の品名は残ります）")) return;
+        const { error } = await db.from("supplies").delete().eq("id", Number(btn.dataset.sdel));
+        if (error) { alert("エラー: " + error.message); return; }
+        loadSupplies();
+      });
+    });
+  }
+  document.getElementById("supplyForm").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const name = document.getElementById("supName").value.trim();
+    const st = document.getElementById("supStatus");
+    if (!name) { st.textContent = "品名を入力してください。"; return; }
+    const { data: existing } = await db.from("supplies").select("sort").order("sort", { ascending: false }).limit(1);
+    const nextSort = existing && existing.length ? existing[0].sort + 1 : 1;
+    const { error } = await db.from("supplies").insert({
+      name: name,
+      category: document.getElementById("supCategory").value.trim() || "その他",
+      unit: document.getElementById("supUnit").value.trim() || "個",
+      stock: Number(document.getElementById("supStock").value) || 0,
+      reorder_point: Number(document.getElementById("supReorder").value) || 0,
+      order_qty: Number(document.getElementById("supOrderQty").value) || 1,
+      sort: nextSort
+    });
+    if (error) { st.textContent = "エラー: " + error.message; return; }
+    st.textContent = "追加しました。";
+    document.getElementById("supName").value = "";
+    loadSupplies();
+  });
   async function loadAccounts() {
     const { data, error } = await db.from("profiles").select("id, email, name, role, surname").order("name", { ascending: true });
     if (error) { accountList.textContent = "アカウント読み込み失敗: " + error.message; return; }
@@ -615,6 +734,7 @@
         resetIdle();
     loadMasters();
     loadProducts();
+    loadSupplies();
         loadAccounts();
   })();
 </script>
