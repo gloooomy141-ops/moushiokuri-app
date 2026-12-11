@@ -135,6 +135,7 @@
     <label>補足（任意）
       <input type="text" id="stopNote">
     </label>
+    <p class="subtitle">2日前までの申請、または入院・体調不良の場合は料金がかかりません。それ以外は提供したものとして計算されます。</p>
     <button type="submit">食事止めを登録する</button>
     <p id="stopStatus"></p>
   </form>
@@ -328,6 +329,12 @@
   function stopCoversDate(s, dateStr, type) {
     return (s.meal_type === "すべて" || s.meal_type === type) && s.start_date <= dateStr && (!s.end_date || s.end_date >= dateStr);
   }
+  function stopExempt(s, dateStr) {
+    if (/^(入院|体調不良)/.test(s.reason || "")) return true;
+    const created = new Date(s.created_at);
+    const threshold = new Date(created.getFullYear(), created.getMonth(), created.getDate() + 2);
+    return dateStr >= localDateStr(threshold);
+  }
   function renderMonthBox(service) {
     const d = currentDate();
     const year = parseInt(d.slice(0, 4), 10);
@@ -339,7 +346,7 @@
         let count = 0;
         for (let day = 1; day <= lastDay; day++) {
           const ds = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
-          const stoppedDay = stops.some(function (s) { return s.resident_id === r.id && stopCoversDate(s, ds, type); });
+          const stoppedDay = stops.some(function (s) { return s.resident_id === r.id && stopCoversDate(s, ds, type) && stopExempt(s, ds); });
           if (stoppedDay) continue;
           const absentDay = monthRecords.some(function (m) { return m.resident_id === r.id && m.meal_date === ds && m.meal_type === type && m.status === "欠食"; });
           if (!absentDay) count++;
@@ -354,16 +361,19 @@
   function renderMeals() {
     const service = residents.filter(function (r) { return r.meal_service; });
     const noService = residents.filter(function (r) { return !r.meal_service; });
-    let absent = 0, stopped = 0;
+    let absent = 0, stopped = 0, chargedStops = 0;
     service.forEach(function (r) {
-      if (activeStopFor(r.id)) stopped++;
-      else {
+      const stop = activeStopFor(r.id);
+      if (stop) {
+        stopped++;
+        if (!stopExempt(stop, currentDate())) chargedStops++;
+      } else {
         const rec = recordFor(r.id);
         if (rec && rec.status === "欠食") absent++;
       }
     });
-    const served = service.length - absent - stopped;
-    document.getElementById("summaryBox").textContent = currentType + "：提供 " + served + "名（¥" + (served * mealPrices[currentType]).toLocaleString("ja-JP") + "）／ 欠食 " + absent + "名 ／ 食事止め中 " + stopped + "名";
+    const served = service.length - absent - stopped + chargedStops;
+    document.getElementById("summaryBox").textContent = currentType + "：提供 " + served + "名（¥" + (served * mealPrices[currentType]).toLocaleString("ja-JP") + "）／ 欠食 " + absent + "名 ／ 食事止め中 " + stopped + "名（うち料金発生 " + chargedStops + "名）";
     renderMonthBox(service);
     const el = document.getElementById("mealList");
     if (service.length === 0) { el.textContent = "食事提供の入居者がいません。"; }
@@ -465,7 +475,10 @@
     const el = document.getElementById("stopList");
     if (active.length === 0) { el.textContent = "食事止め中の入居者はいません。"; return; }
     el.innerHTML = active.map(function (s) {
-      return '<div class="stop-row"><span>' + escapeHtml(s.resident_name) + "（" + escapeHtml(s.meal_type) + "・" + escapeHtml(s.reason) + "・" + s.start_date + "〜" + (s.end_date || "未定") + '）</span><button type="button" data-stopend="' + s.id + '">解除</button></div>';
+      const exempt = stopExempt(s, s.start_date);
+      return '<div class="stop-row"><span>' + escapeHtml(s.resident_name) + "（" + escapeHtml(s.meal_type) + "・" + escapeHtml(s.reason) + "・" + s.start_date + "〜" + (s.end_date || "未定") + "）"
+        + (exempt ? '<span class="form-badge">料金免除</span>' : '<span class="badge badge-off">料金発生</span>')
+        + '</span><button type="button" data-stopend="' + s.id + '">解除</button></div>';
     }).join("");
     el.querySelectorAll("[data-stopend]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
