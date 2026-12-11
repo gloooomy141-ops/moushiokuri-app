@@ -327,6 +327,9 @@
 <label>おやつ（円・おやつ提供する施設のみ使用）
   <input type="number" id="priceSnack" min="0">
 </label>
+<label>希望休の締切日（前月の何日まで）
+  <input type="number" id="wishDeadline" min="1" max="28">
+</label>
 <button type="button" id="saveFacilityBtn">施設設定を保存する</button>
 <p id="facilityStatus"></p>
 </div>
@@ -615,6 +618,7 @@
     document.getElementById("priceLunch").value = map.meal_price_lunch || "";
     document.getElementById("priceDinner").value = map.meal_price_dinner || "";
     document.getElementById("priceSnack").value = map.meal_price_snack || "";
+    document.getElementById("wishDeadline").value = map.wish_deadline_day || "20";
     document.getElementById("featMinutes").checked = map.feature_minutes !== "false";
     document.getElementById("featShifts").checked = map.feature_shifts !== "false";
     document.getElementById("featMeals").checked = map.feature_meals !== "false";
@@ -664,6 +668,7 @@
       { key: "meal_price_lunch", value: String(Math.max(0, parseInt(document.getElementById("priceLunch").value, 10) || 0)), updated_at: now },
       { key: "meal_price_dinner", value: String(Math.max(0, parseInt(document.getElementById("priceDinner").value, 10) || 0)), updated_at: now },
       { key: "meal_price_snack", value: String(Math.max(0, parseInt(document.getElementById("priceSnack").value, 10) || 0)), updated_at: now },
+      { key: "wish_deadline_day", value: String(Math.min(28, Math.max(1, parseInt(document.getElementById("wishDeadline").value, 10) || 20))), updated_at: now },
       { key: "feature_minutes", value: document.getElementById("featMinutes").checked ? "true" : "false", updated_at: now },
       { key: "feature_shifts", value: document.getElementById("featShifts").checked ? "true" : "false", updated_at: now },
       { key: "feature_meals", value: document.getElementById("featMeals").checked ? "true" : "false", updated_at: now },

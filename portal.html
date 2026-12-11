@@ -287,9 +287,14 @@
     const mb = document.getElementById("minutesBadge");
     if (mb) { if (minUnconfirmed > 0) { mb.textContent = minUnconfirmed; mb.style.display = "inline-block"; } else { mb.style.display = "none"; } }
     if (currentIsAdmin) {
-      const { data: reqs } = await db.from("shift_requests").select("id").eq("status", "申請中");
+      const nowD = new Date();
+      const nextYm = nowD.getFullYear() + "-" + String(nowD.getMonth() + 2 > 12 ? 1 : nowD.getMonth() + 2).padStart(2, "0");
+      const { data: reqs } = await db.from("shift_requests").select("user_id, request_date");
+      const { data: profs2 } = await db.from("profiles").select("id");
+      const entered = new Set((reqs || []).filter(function (r) { return r.request_date.startsWith(nextYm); }).map(function (r) { return r.user_id; }));
+      const notEntered = (profs2 || []).filter(function (x) { return !entered.has(x.id); }).length;
       const sb2 = document.getElementById("shiftsBadge");
-      if (sb2) { if ((reqs || []).length > 0) { sb2.textContent = reqs.length; sb2.style.display = "inline-block"; } else { sb2.style.display = "none"; } }
+      if (sb2) { if (notEntered > 0) { sb2.textContent = notEntered; sb2.style.display = "inline-block"; } else { sb2.style.display = "none"; } }
     }
     updateDmBadge();
   }
