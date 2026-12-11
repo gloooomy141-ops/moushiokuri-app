@@ -145,7 +145,7 @@
   <label>発注数量（目安）
     <input type="number" id="supOrderQty" value="1" min="1" step="1">
   </label>
-  <label>連動する販売商品（任意）
+  <label>連動する販売商品（排泄関連の備品だけ）
     <select id="supProduct">
       <option value="">連動なし</option>
     </select>
@@ -622,6 +622,11 @@
     const name = document.getElementById("supName").value.trim();
     const st = document.getElementById("supStatus");
     if (!name) { st.textContent = "品名を入力してください。"; return; }
+    const supCat = document.getElementById("supCategory").value.trim() || "その他";
+    if (document.getElementById("supProduct").value && supCat !== "排泄関連") {
+      st.textContent = "販売と連動できるのは排泄関連の備品だけです。";
+      return;
+    }
     const { data: existing } = await db.from("supplies").select("sort").order("sort", { ascending: false }).limit(1);
     const nextSort = existing && existing.length ? existing[0].sort + 1 : 1;
     const { error } = await db.from("supplies").insert({
