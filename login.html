@@ -73,7 +73,7 @@
 
   (async function () {
     const { data } = await db.auth.getSession();
-    if (data.session) location.href = "index.html";
+    if (data.session) location.href = "portal.html";
   })();
 
   document.getElementById("loginForm").addEventListener("submit", async function (e) {
@@ -91,7 +91,7 @@
     }
       return;
     }
-    location.href = "index.html";
+    location.href = "portal.html";
   });
 </script>
 </body>
