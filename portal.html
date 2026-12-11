@@ -287,14 +287,17 @@
     const mb = document.getElementById("minutesBadge");
     if (mb) { if (minUnconfirmed > 0) { mb.textContent = minUnconfirmed; mb.style.display = "inline-block"; } else { mb.style.display = "none"; } }
     if (currentIsAdmin) {
-      const nowD = new Date();
-      const nextYm = nowD.getFullYear() + "-" + String(nowD.getMonth() + 2 > 12 ? 1 : nowD.getMonth() + 2).padStart(2, "0");
-      const { data: reqs } = await db.from("shift_requests").select("user_id, request_date");
-      const { data: profs2 } = await db.from("profiles").select("id");
-      const entered = new Set((reqs || []).filter(function (r) { return r.request_date.startsWith(nextYm); }).map(function (r) { return r.user_id; }));
-      const notEntered = (profs2 || []).filter(function (x) { return !entered.has(x.id); }).length;
+      const todayStr = localDateStr(new Date());
+      const { data: pers } = await db.from("shift_periods").select("*").order("deadline_date", { ascending: true });
+      const open = (pers || []).find(function (x) { return x.deadline_date >= todayStr; });
       const sb2 = document.getElementById("shiftsBadge");
-      if (sb2) { if (notEntered > 0) { sb2.textContent = notEntered; sb2.style.display = "inline-block"; } else { sb2.style.display = "none"; } }
+      if (open && sb2) {
+        const { data: reqs } = await db.from("shift_requests").select("user_id, request_date");
+        const { data: profs2 } = await db.from("profiles").select("id");
+        const entered = new Set((reqs || []).filter(function (r) { return r.request_date >= open.start_date && r.request_date <= open.end_date; }).map(function (r) { return r.user_id; }));
+        const notEntered = (profs2 || []).filter(function (x) { return !entered.has(x.id); }).length;
+        if (notEntered > 0) { sb2.textContent = notEntered; sb2.style.display = "inline-block"; } else { sb2.style.display = "none"; }
+      } else if (sb2) { sb2.style.display = "none"; }
     }
     updateDmBadge();
   }

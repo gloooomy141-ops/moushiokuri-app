@@ -140,6 +140,9 @@
   .lv-paid { background: #f8bbd0; color: #880e4f; border-radius: 6px; padding: 1px 4px; }
   .lv-refresh { background: #dcedc8; color: #33691e; border-radius: 6px; padding: 1px 4px; }
   .lv-winter { background: #b3e5fc; color: #01579b; border-radius: 6px; padding: 1px 4px; }
+  table.req-grid th.count-col, table.req-grid td.count-col { background: #fff8e1; min-width: 26px; font-size: 12px; }
+  table.req-grid td.total-row { background: #fff3e0; font-weight: bold; }
+  table.req-grid th.month-sep { background: #e3f2fd; }
 </style>
 </head>
 <body>
@@ -158,12 +161,12 @@
 </div>
 
 <div id="shiftSection">
-<label>表示する月 <input type="month" id="shiftMonth"></label>
+<label>表示する期間 <select id="shiftPeriodSelect"></select></label>
 <div id="shiftMonths"></div>
 <div id="shiftFiles"><p>読み込み中…</p></div>
 <div id="shiftUploadBox" style="display:none">
 <h3>シフト表をアップロード（管理者）</h3>
-<label>対象の月 <input type="month" id="upMonth"></label>
+<label>対象期間 <select id="upPeriod"></select></label>
 <label>ファイル（画像・PDF） <input type="file" id="upFile"></label>
 <button type="button" id="upBtn">アップロードする</button>
 <p id="upStatus"></p>
@@ -172,17 +175,21 @@
 
 <div id="requestSection" style="display:none">
 <div id="balanceBox" class="balance-box"></div>
-<div class="month-nav">
-  <button type="button" id="reqPrevMonth">◀ 前の月</button>
-  <b id="reqMonthLabel"></b>
-  <button type="button" id="reqNextMonth">次の月 ▶</button>
-</div>
+<label>対象期間 <select id="periodSelect"></select></label>
 <p id="wishSummary" class="mc-meta"></p>
 <p class="mc-meta">自分の行のマスをタップすると選択肢が出ます。上の数字はその日に休みを希望している人数です。夜勤を入れると翌日に「明」が自動で入ります。</p>
 <div class="grid-wrap"><table class="req-grid" id="reqGrid"></table></div>
 <div id="cellPanel" style="display:none"></div>
 <p id="reqStatus"></p>
 <div id="adminSection" style="display:none">
+<h3>対象期間の管理（管理者）</h3>
+<div id="periodList"></div>
+<label>期間名 <input type="text" id="perName" placeholder="例：2027年2月分"></label>
+<label>開始日 <input type="date" id="perStart"></label>
+<label>終了日 <input type="date" id="perEnd"></label>
+<label>締切日 <input type="date" id="perDeadline"></label>
+<button type="button" id="perAddBtn">期間を追加する</button>
+<p id="perStatus"></p>
 <h3>有給の付与日数（管理者）</h3>
 <div id="grantList"></div>
 </div>
@@ -382,6 +389,9 @@
     requests = reqs || [];
     const { data: settingsRows } = await db.from("app_settings").select("*").eq("key", "wish_deadline_day");
     if (settingsRows && settingsRows.length) wishDeadlineDay = parseInt(settingsRows[0].value, 10) || 20;
+    const { data: pers } = await db.from("shift_periods").select("*").order("start_date", { ascending: true });
+    periods = pers || [];
+    renderPeriodOptions();
     const { data: gs } = await db.from("leave_grants").select("*");
     grants = {};
     (gs || []).forEach(function (g) { grants[g.user_id] = g.granted_days; });
@@ -408,18 +418,47 @@
     });
   }
 
-  async function renderShiftFiles() {
-    const month = document.getElementById("shiftMonth").value;
-    const months = Array.from(new Set(shiftFiles.map(function (f) { return f.year_month; })));
-    document.getElementById("shiftMonths").innerHTML = months.length
-      ? "<p>アップロード済みの月：" + months.map(function (m) { return '<button type="button" data-month="' + m + '">' + m + "</button>"; }).join(" ") + "</p>"
-      : "";
-    document.querySelectorAll("[data-month]").forEach(function (btn) {
-      btn.addEventListener("click", function () { document.getElementById("shiftMonth").value = btn.dataset.month; renderShiftFiles(); });
+  function periodLabel(p) { return p.name + "（" + p.start_date + "〜" + p.end_date + "）"; }
+  function renderPeriodOptions() {
+    const sel = document.getElementById("periodSelect");
+    const prev = sel.value;
+    sel.innerHTML = periods.map(function (p) { return "<option value='" + p.id + "'>" + escapeHtml(periodLabel(p)) + "</option>"; }).join("");
+    if (prev && periods.some(function (p) { return String(p.id) === prev; })) sel.value = prev;
+    else {
+      const today = localDateStr(new Date());
+      const open = periods.find(function (p) { return p.deadline_date >= today; }) || periods[periods.length - 1];
+      if (open) sel.value = String(open.id);
+    }
+    currentPeriod = periods.find(function (p) { return String(p.id) === sel.value; }) || null;
+    const up = document.getElementById("upPeriod");
+    up.innerHTML = periods.map(function (p) { return "<option value='" + escapeHtml(periodLabel(p)) + "'>" + escapeHtml(periodLabel(p)) + "</option>"; }).join("");
+    const sp = document.getElementById("shiftPeriodSelect");
+    const spPrev = sp.value;
+    const labels = Array.from(new Set(shiftFiles.map(function (f) { return f.year_month; })));
+    sp.innerHTML = labels.map(function (l) { return "<option value='" + escapeHtml(l) + "'>" + escapeHtml(l) + "</option>"; }).join("");
+    if (spPrev && labels.indexOf(spPrev) >= 0) sp.value = spPrev;
+    renderPeriodList();
+  }
+  function renderPeriodList() {
+    if (!currentIsAdmin) return;
+    document.getElementById("periodList").innerHTML = periods.map(function (p) {
+      return '<div class="req-row">' + escapeHtml(periodLabel(p)) + " ／ 締切 " + escapeHtml(p.deadline_date) + ' <button type="button" data-delper="' + p.id + '">削除</button></div>';
+    }).join("") || "<p>期間がありません。</p>";
+    document.querySelectorAll("[data-delper]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        if (!confirm("この期間を削除しますか？（入力済みの希望は消えません）")) return;
+        await db.from("shift_periods").delete().eq("id", Number(btn.dataset.delper));
+        loadAll();
+      });
     });
+  }
+
+  async function renderShiftFiles() {
+    const month = document.getElementById("shiftPeriodSelect").value;
+    document.getElementById("shiftMonths").innerHTML = "";
     const files = shiftFiles.filter(function (f) { return f.year_month === month; });
     const el = document.getElementById("shiftFiles");
-    if (!files.length) { el.innerHTML = "<p>この月のシフト表はまだありません。</p>"; return; }
+    if (!files.length) { el.innerHTML = "<p>この期間のシフト表はまだありません。</p>"; return; }
     const { data: signed } = await db.storage.from("shift-files").createSignedUrls(files.map(function (f) { return f.storage_path; }), 3600);
     const urlMap = {};
     (signed || []).forEach(function (s) { if (s.signedUrl) urlMap[s.path] = s.signedUrl; });
@@ -452,11 +491,18 @@
     const today = localDateStr(new Date());
     return requests.filter(function (r) { return r.user_id === currentUserId && r.kind === "有給" && fiscalYear(r.request_date) === fy && r.request_date >= today; });
   }
-  function isLockedMonth(y, m) {
+  function isLocked() {
     if (currentIsAdmin) return false;
-    const now = new Date();
-    const deadline = new Date(y, m - 2, wishDeadlineDay, 23, 59, 59);
-    return now > deadline;
+    if (!currentPeriod) return false;
+    return localDateStr(new Date()) > currentPeriod.deadline_date;
+  }
+  function periodDates() {
+    if (!currentPeriod) return [];
+    const dates = [];
+    const d = new Date(currentPeriod.start_date + "T00:00:00");
+    const end = new Date(currentPeriod.end_date + "T00:00:00");
+    while (d <= end) { dates.push(localDateStr(d)); d.setDate(d.getDate() + 1); }
+    return dates;
   }
 
   const KIND_SYMBOLS = { "希望休": "休", "有給": "有", "リフレッシュ休暇": "リ", "冬休み": "冬", "早番": "早", "日勤": "日", "遅番": "遅", "夜勤": "夜", "明け": "明", "研修": "研" };
@@ -471,6 +517,8 @@
   }
   let reqYear = 0, reqMonth = 0;
   let wishDeadlineDay = 20;
+  let periods = [];
+  let currentPeriod = null;
 
   function reqMonthStr() { return reqYear + "-" + String(reqMonth).padStart(2, "0"); }
 
@@ -482,36 +530,40 @@
     document.getElementById("balanceBox").innerHTML = "<b>有給（" + fy + "年度）</b>：付与 " + granted + "日 ／ 使用済み " + used.length + "日 ／ 予定 " + planned.length + "日 ／ <b>残り " + (granted - used.length - planned.length) + "日</b>"
       + (used.length ? '<div class="mc-meta">使用日：' + used.map(function (r) { return escapeHtml(r.request_date); }).join("、") + "</div>" : "")
       + (planned.length ? '<div class="mc-meta">予定日：' + planned.map(function (r) { return escapeHtml(r.request_date); }).join("、") + "</div>" : "");
-    document.getElementById("reqMonthLabel").textContent = reqYear + "年" + reqMonth + "月";
-    const locked = isLockedMonth(reqYear, reqMonth);
-    const monthEntries = requests.filter(function (r) { return r.request_date.startsWith(reqMonthStr()); });
-    const peopleCount = new Set(monthEntries.map(function (r) { return r.user_id; })).size;
-    document.getElementById("wishSummary").textContent = reqYear + "年" + reqMonth + "月分 ／ 入力中：" + displayNameOf(currentName) + (currentIsAdmin ? "（管理者：全員分を編集可）" : "（自分の行だけ入力可）") + " ／ 希望 " + monthEntries.length + "件／のべ " + peopleCount + "人 ／ 締切は前月" + wishDeadlineDay + "日" + (locked ? "（締切済み：入力できません）" : "");
-    const daysInMonth = new Date(reqYear, reqMonth, 0).getDate();
-    const ym = reqMonthStr();
-    const monthReqs = requests.filter(function (r) { return r.request_date.startsWith(ym); });
+    const locked = isLocked();
+    const dates = periodDates();
+    const periodEntries = requests.filter(function (r) { return dates.indexOf(r.request_date) >= 0; });
+    const peopleCount = new Set(periodEntries.map(function (r) { return r.user_id; })).size;
+    document.getElementById("wishSummary").textContent = (currentPeriod ? periodLabel(currentPeriod) : "") + " ／ 入力中：" + displayNameOf(currentName) + (currentIsAdmin ? "（管理者：全員分を編集可）" : "（自分の行だけ入力可）") + " ／ 希望 " + periodEntries.length + "件／のべ " + peopleCount + "人 ／ 締切 " + (currentPeriod ? currentPeriod.deadline_date : "") + (locked ? "（締切済み：入力できません）" : "");
     const byKey = {};
-    monthReqs.forEach(function (r) { byKey[r.user_id + "|" + r.request_date] = r; });
-    const counts = {};
-    monthReqs.forEach(function (r) { if (LEAVE_KINDS.indexOf(r.kind) >= 0) counts[r.request_date] = (counts[r.request_date] || 0) + 1; });
+    periodEntries.forEach(function (r) { byKey[r.user_id + "|" + r.request_date] = r; });
+    const leaveCounts = {};
+    const workCounts = {};
+    periodEntries.forEach(function (r) {
+      if (LEAVE_KINDS.indexOf(r.kind) >= 0) leaveCounts[r.request_date] = (leaveCounts[r.request_date] || 0) + 1;
+      if (WORK_KINDS.indexOf(r.kind) >= 0) { workCounts[r.request_date] = workCounts[r.request_date] || {}; workCounts[r.request_date][r.kind] = (workCounts[r.request_date][r.kind] || 0) + 1; }
+    });
+    const COUNT_KINDS = ["早番", "日勤", "遅番", "夜勤", "明け", "希望休", "有給", "リフレッシュ休暇", "冬休み", "研修"];
     let html = "<tr><th class='name-col'>職員</th>";
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dow = new Date(reqYear, reqMonth - 1, d).getDay();
+    dates.forEach(function (ds, i) {
+      const d = new Date(ds + "T00:00:00");
+      const dow = d.getDay();
       const cls = dow === 0 ? "sun" : dow === 6 ? "sat" : "";
-      html += "<th class='" + cls + "'>" + d + "<br>" + "日月火水木金土"[dow] + "</th>";
-    }
+      const monthMark = (i === 0 || ds.slice(8, 10) === "01") ? (Number(ds.slice(5, 7)) + "/") : "";
+      html += "<th class='" + cls + (monthMark ? " month-sep" : "") + "'>" + monthMark + Number(ds.slice(8, 10)) + "<br>" + "日月火水木金土"[dow] + "</th>";
+    });
+    COUNT_KINDS.forEach(function (k) { html += "<th class='count-col'>" + KIND_SYMBOLS[k] + "</th>"; });
     html += "</tr><tr><td class='name-col'>希望人数</td>";
-    for (let d = 1; d <= daysInMonth; d++) {
-      const ds = ym + "-" + String(d).padStart(2, "0");
-      const c = counts[ds] || 0;
+    dates.forEach(function (ds) {
+      const c = leaveCounts[ds] || 0;
       html += "<td class='" + (c >= 3 ? "count-hot" : "") + "'>" + (c ? c : "") + "</td>";
-    }
+    });
+    COUNT_KINDS.forEach(function () { html += "<td class='count-col'></td>"; });
     html += "</tr>";
     roster.forEach(function (person) {
       const isMe = person.id === currentUserId;
       html += "<tr><td class='name-col'>" + escapeHtml(person.display) + (isMe ? "（自分）" : "") + "</td>";
-      for (let d = 1; d <= daysInMonth; d++) {
-        const ds = ym + "-" + String(d).padStart(2, "0");
+      dates.forEach(function (ds) {
         const r = byKey[person.id + "|" + ds];
         let cell = "";
         if (r) {
@@ -525,7 +577,20 @@
         } else {
           html += "<td class='" + (isMe ? "mine" : "") + "'>" + cell + "</td>";
         }
-      }
+      });
+      COUNT_KINDS.forEach(function (k) {
+        const c = periodEntries.filter(function (r) { return r.user_id === person.id && r.kind === k; }).length;
+        html += "<td class='count-col'>" + (c ? c : "") + "</td>";
+      });
+      html += "</tr>";
+    });
+    WORK_KINDS.forEach(function (k) {
+      html += "<tr><td class='name-col total-row'>" + k + "計</td>";
+      dates.forEach(function (ds) {
+        const c = (workCounts[ds] || {})[k] || 0;
+        html += "<td class='total-row'>" + c + "</td>";
+      });
+      COUNT_KINDS.forEach(function () { html += "<td class='count-col'></td>"; });
       html += "</tr>";
     });
     document.getElementById("reqGrid").innerHTML = html;
@@ -649,15 +714,31 @@
   }
   document.getElementById("tabShift").addEventListener("click", function () { setTab("shift"); });
   document.getElementById("tabRequest").addEventListener("click", function () { setTab("request"); });
-  document.getElementById("shiftMonth").addEventListener("change", renderShiftFiles);
-  document.getElementById("reqPrevMonth").addEventListener("click", function () { reqMonth--; if (reqMonth < 1) { reqMonth = 12; reqYear--; } renderRequests(); });
-  document.getElementById("reqNextMonth").addEventListener("click", function () { reqMonth++; if (reqMonth > 12) { reqMonth = 1; reqYear++; } renderRequests(); });
+
+  document.getElementById("periodSelect").addEventListener("change", function () {
+    currentPeriod = periods.find(function (p) { return String(p.id) === document.getElementById("periodSelect").value; }) || null;
+    renderRequests();
+  });
+  document.getElementById("shiftPeriodSelect").addEventListener("change", renderShiftFiles);
+  document.getElementById("perAddBtn").addEventListener("click", async function () {
+    const st = document.getElementById("perStatus");
+    const name = document.getElementById("perName").value.trim();
+    const start = document.getElementById("perStart").value;
+    const end = document.getElementById("perEnd").value;
+    const deadline = document.getElementById("perDeadline").value;
+    if (!name || !start || !end || !deadline) { st.textContent = "全部入力してください。"; return; }
+    if (end < start) { st.textContent = "終了日が開始日より前です。"; return; }
+    const { error } = await db.from("shift_periods").insert({ name: name, start_date: start, end_date: end, deadline_date: deadline });
+    if (error) { st.textContent = "追加できませんでした。"; return; }
+    st.textContent = "追加しました。";
+    loadAll();
+  });
 
   document.getElementById("upBtn").addEventListener("click", async function () {
     const st = document.getElementById("upStatus");
-    const month = document.getElementById("upMonth").value;
+    const month = document.getElementById("upPeriod").value;
     const input = document.getElementById("upFile");
-    if (!month || !input.files.length) { st.textContent = "月とファイルを選んでください。"; return; }
+    if (!month || !input.files.length) { st.textContent = "期間とファイルを選んでください。"; return; }
     const file = input.files[0];
     const path = month + "/" + Date.now() + "-" + file.name.replace(/[^\w.\-]/g, "_");
     const { error } = await db.storage.from("shift-files").upload(path, file);
@@ -666,7 +747,6 @@
     if (err2) { st.textContent = "登録できませんでした。"; return; }
     st.textContent = "アップロードしました。";
     input.value = "";
-    document.getElementById("shiftMonth").value = month;
     loadAll();
   });
 
@@ -677,10 +757,6 @@
     if (!(await featureGuard("shifts"))) return;
     resetIdle();
     const now = new Date();
-    const ym = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
-    document.getElementById("shiftMonth").value = ym;
-    document.getElementById("upMonth").value = ym;
-    reqYear = now.getFullYear(); reqMonth = now.getMonth() + 1;
     if (currentIsAdmin) {
       document.getElementById("shiftUploadBox").style.display = "block";
       document.getElementById("adminSection").style.display = "block";
