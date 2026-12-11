@@ -350,6 +350,9 @@
   document.getElementById("tabDm").addEventListener("click", function () { setMode("dm"); });
   document.getElementById("tabThanks").addEventListener("click", function () { setMode("thanks"); });
   document.getElementById("tabTasks").addEventListener("click", function () { setMode("tasks"); });
+  function localDateStr(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
   let allTasks = [];
   function taskRow(t, mine) {
     const today = localDateStr(new Date());
