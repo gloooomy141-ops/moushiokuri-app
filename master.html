@@ -308,6 +308,11 @@
   <input type="number" id="priceSnack" min="0">
 </label>
 <button type="button" id="saveMealsBtn">食事設定を保存する</button>
+<h3>月次集計・合計請求金額</h3>
+<p class="subtitle">入居者ごとの提供食数と請求金額です。記録がない日は提供済みとして集計します。</p>
+<label>対象年月 <input type="month" id="aggMonth"></label>
+<button type="button" id="aggCsvBtn">CSVで出力（Excel用）</button>
+<div id="aggTable"></div>
 <p id="mealsStatus"></p>
 </div>
 <div id="sectionShifts" style="display:none">
@@ -564,7 +569,7 @@
     document.getElementById("sectionMeals").style.display = name === "meals" ? "block" : "none";
     if (name === "committees") loadCommittees();
     if (name === "shifts") loadShiftMaster();
-    if (name === "meals") loadFacilitySettings();
+    if (name === "meals") { loadFacilitySettings(); loadMealAgg(); }
     if (name === "category") {
       document.getElementById("masterCategory").value = "category";
       loadMasters();
@@ -749,6 +754,84 @@
       });
     });
   }
+  let aggRows = [];
+  function aggStopExempt(stop, dateStr) {
+    if (stop.reason && (stop.reason.startsWith("入院") || stop.reason.startsWith("体調不良"))) return true;
+    const created = new Date(stop.created_at);
+    const base = new Date(created.getFullYear(), created.getMonth(), created.getDate());
+    base.setDate(base.getDate() + 2);
+    const limit = base.getFullYear() + "-" + String(base.getMonth() + 1).padStart(2, "0") + "-" + String(base.getDate()).padStart(2, "0");
+    return dateStr >= limit;
+  }
+  async function loadMealAgg() {
+    const monthInput = document.getElementById("aggMonth");
+    if (!monthInput.value) {
+      const now = new Date();
+      monthInput.value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    }
+    const ym = monthInput.value;
+    const year = Number(ym.slice(0, 4));
+    const month = Number(ym.slice(5, 7));
+    const lastDay = new Date(year, month, 0).getDate();
+    const today = localDateStr(new Date());
+    const { data: settingsRows } = await db.from("app_settings").select("*");
+    const map = {};
+    (settingsRows || []).forEach(function (r) { map[r.key] = r.value; });
+    const prices = { "朝食": parseInt(map.meal_price_breakfast, 10) || 0, "昼食": parseInt(map.meal_price_lunch, 10) || 0, "夕食": parseInt(map.meal_price_dinner, 10) || 0, "おやつ": parseInt(map.meal_price_snack, 10) || 0 };
+    const snackOn = map.snack_enabled === "true";
+    const { data: residents } = await db.from("residents").select("*").eq("active", true).order("room", { ascending: true });
+    const { data: meals } = await db.from("meals").select("*").gte("meal_date", ym + "-01").lte("meal_date", ym + "-" + String(lastDay).padStart(2, "0"));
+    const { data: stops } = await db.from("meal_stops").select("*");
+    const types = snackOn ? ["朝食", "昼食", "夕食", "おやつ"] : ["朝食", "昼食", "夕食"];
+    aggRows = (residents || []).filter(function (r) { return r.meal_service; }).map(function (r) {
+      const counts = {};
+      let total = 0;
+      let amount = 0;
+      types.forEach(function (t) {
+        let c = 0;
+        for (let d = 1; d <= lastDay; d++) {
+          const ds = ym + "-" + String(d).padStart(2, "0");
+          if (ds > today) continue;
+          const rec = (meals || []).find(function (x) { return x.resident_id === r.id && x.meal_date === ds && x.meal_type === t; });
+          if (rec && rec.status === "欠食") continue;
+          const stop = (stops || []).find(function (x) { return x.resident_id === r.id && (x.meal_type === "すべて" || x.meal_type === t) && ds >= x.start_date && (!x.end_date || ds <= x.end_date); });
+          if (stop && aggStopExempt(stop, ds)) continue;
+          c++;
+        }
+        counts[t] = c;
+        total += c;
+        amount += c * prices[t];
+      });
+      return { room: r.room, name: r.name, counts: counts, total: total, amount: amount };
+    });
+    const grand = aggRows.reduce(function (sum, r) { return sum + r.amount; }, 0);
+    document.getElementById("aggTable").innerHTML = '<div class="grid-wrap"><table class="req-grid" style="border-collapse:collapse;font-size:14px"><tr><th>部屋</th><th>氏名</th>'
+      + types.map(function (t) { return "<th>" + t.replace("食", "") + "</th>"; }).join("")
+      + "<th>提供計</th><th>請求額</th></tr>"
+      + aggRows.map(function (r) {
+          return "<tr><td>" + escapeHtml(r.room) + "</td><td>" + escapeHtml(r.name) + "</td>"
+            + types.map(function (t) { return "<td>" + r.counts[t] + "</td>"; }).join("")
+            + "<td><b>" + r.total + "</b></td><td>¥" + r.amount.toLocaleString() + "</td></tr>";
+        }).join("")
+      + '<tr><td colspan="' + (types.length + 3) + '"><b>合計請求金額：¥' + grand.toLocaleString() + "</b></td></tr></table></div>";
+  }
+  document.getElementById("aggMonth").addEventListener("change", loadMealAgg);
+  document.getElementById("aggCsvBtn").addEventListener("click", function () {
+    const ym = document.getElementById("aggMonth").value;
+    const types = aggRows.length ? Object.keys(aggRows[0].counts) : ["朝食", "昼食", "夕食"];
+    let csv = "部屋,氏名," + types.join(",") + ",提供計,請求額\n";
+    aggRows.forEach(function (r) {
+      csv += [r.room, r.name].concat(types.map(function (t) { return r.counts[t]; })).concat([r.total, r.amount]).join(",") + "\n";
+    });
+    const grand = aggRows.reduce(function (sum, r) { return sum + r.amount; }, 0);
+    csv += "合計,,,,," + grand + "\n";
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "meal-billing-" + ym + ".csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
   document.getElementById("saveMealsBtn").addEventListener("click", async function () {
     const st = document.getElementById("mealsStatus");
     const now = new Date().toISOString();
