@@ -202,14 +202,16 @@
 </div>
 
 <div id="listView" style="display:none">
+<div class="summary-box"><b>みんなで技術共有しよう</b><br>役立つ介護技術の動画を見つけたら「動画を登録する」からYouTubeのURLを貼って、みんなに見せてください。</div>
 <details id="createBox" style="display:none">
-<summary>新しい動画を登録する（管理者）</summary>
+<summary id="createSummary">新しい動画を登録する</summary>
+<p class="subtitle">介護技術の動画はみんなで共有しよう！役立つYouTube動画を見つけたら、URLを登録してみんなに見せてください。入居者さんが映っている動画は上げないでください。</p>
 <label>タイトル <input type="text" id="vTitle"></label>
 <label>カテゴリ <select id="vCategory"></select></label>
-<label>実施予定月（法定研修の年間計画用） <input type="month" id="vMonth"></label>
+<label id="vMonthWrap">実施予定月（法定研修の年間計画用） <input type="month" id="vMonth"></label>
 <label>YouTubeのURL（限定公開推奨） <input type="text" id="vYoutube" placeholder="https://youtu.be/..."></label>
-<label>または外部リンク（e-ラーニング等の受講ページ） <input type="text" id="vExternal" placeholder="https://..."></label>
-<label>または動画ファイル（mp4など） <input type="file" id="vFile" accept="video/*"></label>
+<label id="vExternalWrap">または外部リンク（e-ラーニング等の受講ページ） <input type="text" id="vExternal" placeholder="https://..."></label>
+<label id="vFileWrap">または動画ファイル（mp4など） <input type="file" id="vFile" accept="video/*"></label>
 <label>説明 <textarea id="vDesc" rows="3"></textarea></label>
 <h3>理解度チェック問題（任意・最大5問）</h3>
 <div id="qEditors"></div>
@@ -472,7 +474,7 @@
       if (oa !== ob) return oa - ob;
       return a.name.localeCompare(b.name, "ja");
     });
-    document.getElementById("vCategory").innerHTML = categories.filter(function (c) { return c.active; }).map(function (c) { return '<option value="' + c.id + '">' + escapeHtml(c.name) + "</option>"; }).join("");
+    document.getElementById("vCategory").innerHTML = categories.filter(function (c) { return c.active && (currentIsAdmin || !c.statutory); }).map(function (c) { return '<option value="' + c.id + '">' + escapeHtml(c.name) + "</option>"; }).join("");
     if (currentIsAdmin) {
       document.getElementById("staffSelect").innerHTML = roster.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.name) + "</option>"; }).join("");
       document.getElementById("staffSelect").value = viewUserId;
@@ -609,7 +611,7 @@
       + (done ? "" : quizHtml
         + '<label>感想（振り返り）' + (v.statutory ? "【必須】" : "【任意】") + '<textarea id="reflection" rows="4" placeholder="学んだこと・現場で活かすこと"></textarea></label>'
         + '<button type="button" id="completeBtn">受講完了にする</button><p id="completeStatus"></p>')
-      + (currentIsAdmin ? '<div style="margin-top:16px"><button type="button" id="editBtn">編集する</button> <button type="button" id="delBtn">削除する</button></div><div id="editBox"></div>' : "");
+      + ((currentIsAdmin || v.created_by === currentUserId) ? '<div style="margin-top:16px"><button type="button" id="editBtn">編集する</button> <button type="button" id="delBtn">削除する</button></div><div id="editBox"></div>' : "");
     document.getElementById("backBtn").addEventListener("click", closeDetail);
     const cBtn = document.getElementById("completeBtn");
     if (cBtn) cBtn.addEventListener("click", async function () {
@@ -627,7 +629,7 @@
       if (error) { st.textContent = "記録できませんでした。"; return; }
       loadAll();
     });
-    if (currentIsAdmin) {
+    if (currentIsAdmin || v.created_by === currentUserId) {
       document.getElementById("delBtn").addEventListener("click", async function () {
         if (!confirm("この動画を削除しますか？受講記録も消えます。")) return;
         if (v.file_path) await db.storage.from("training-videos").remove([v.file_path]);
@@ -696,7 +698,7 @@
       if (upErr) { st.textContent = "アップロードできませんでした。"; return; }
       fileName = file.name;
     }
-    const { data: inserted, error } = await db.from("training_videos").insert({ title: title, category_id: catId, category_name: cat ? cat.name : "", statutory: cat ? cat.statutory : false, scheduled_month: document.getElementById("vMonth").value, description: document.getElementById("vDesc").value.trim(), youtube_url: youtube, external_url: external, file_path: filePath, file_name: fileName, created_by_name: currentName }).select().single();
+    const { data: inserted, error } = await db.from("training_videos").insert({ title: title, category_id: catId, category_name: cat ? cat.name : "", statutory: cat ? cat.statutory : false, scheduled_month: document.getElementById("vMonth").value, description: document.getElementById("vDesc").value.trim(), youtube_url: youtube, external_url: external, file_path: filePath, file_name: fileName, created_by: currentUserId, created_by_name: currentName }).select().single();
     if (error) { st.textContent = "登録できませんでした。"; return; }
     await saveQuestions(inserted.id, readQEditors(document.getElementById("qEditors")));
     document.getElementById("vTitle").value = "";
@@ -713,7 +715,7 @@
     const box = document.getElementById("editBox");
     const qs = questionsOf(v.id);
     box.innerHTML = '<label>タイトル <input type="text" id="eTitle" value="' + escapeHtml(v.title) + '"></label>'
-      + '<label>カテゴリ <select id="eCategory">' + categories.filter(function (c) { return c.active; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === v.category_id ? " selected" : "") + ">" + escapeHtml(c.name) + "</option>"; }).join("") + "</select></label>"
+      + '<label>カテゴリ <select id="eCategory">' + categories.filter(function (c) { return c.active && (currentIsAdmin || !c.statutory); }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === v.category_id ? " selected" : "") + ">" + escapeHtml(c.name) + "</option>"; }).join("") + "</select></label>"
       + '<label>実施予定月 <input type="month" id="eMonth" value="' + escapeHtml(v.scheduled_month || "") + '"></label>'
       + '<label>YouTubeのURL <input type="text" id="eYoutube" value="' + escapeHtml(v.youtube_url || "") + '"></label>'
       + '<label>外部リンク <input type="text" id="eExternal" value="' + escapeHtml(v.external_url || "") + '"></label>'
@@ -812,10 +814,15 @@
     viewUserName = currentName;
     fyOptions(document.getElementById("fySelect"));
     fyOptions(document.getElementById("planFySelect"));
+    document.getElementById("createBox").style.display = "block";
     if (currentIsAdmin) {
-      document.getElementById("createBox").style.display = "block";
       document.getElementById("tabPlan").style.display = "block";
       document.getElementById("staffSelectWrap").style.display = "block";
+      document.getElementById("createSummary").textContent = "新しい動画を登録する（管理者）";
+    } else {
+      document.getElementById("vMonthWrap").style.display = "none";
+      document.getElementById("vExternalWrap").style.display = "none";
+      document.getElementById("vFileWrap").style.display = "none";
     }
     loadAll();
   })();
