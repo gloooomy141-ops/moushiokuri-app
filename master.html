@@ -119,6 +119,27 @@
       <option>要介護5</option>
     </select>
   </label>
+  <label>食形態
+    <select id="resMealForm">
+      <option>常食</option>
+      <option>きざみ</option>
+      <option>ミキサー</option>
+      <option>ソフト</option>
+      <option>とろみ付き</option>
+    </select>
+  </label>
+  <label>アレルギー（任意）
+    <input id="resAllergy">
+  </label>
+  <label>食事メモ（任意）
+    <input id="resMealNote">
+  </label>
+  <label>食事提供
+    <select id="resMealService">
+      <option value="true">提供する</option>
+      <option value="false">提供しない</option>
+    </select>
+  </label>
   <button type="submit">入居者を追加する</button>
   <p id="resStatus"></p>
 </form>
@@ -382,6 +403,8 @@
       return '<div class="master-row' + (r.active ? "" : " inactive") + '"><span class="master-name">' + escapeHtml(r.name)
         + (r.room ? '<span class="room-badge">' + escapeHtml(r.room) + "</span>" : "")
         + (r.care_level ? '<span class="care-badge">' + escapeHtml(r.care_level) + "</span>" : "")
+        + '<span class="care-badge">' + escapeHtml(r.meal_form || "常食") + "</span>"
+        + (r.meal_service ? "" : '<span class="badge badge-off">食事提供なし</span>')
         + badge + "</span>"
         + '<button type="button" data-redit="' + r.id + '">編集</button>'
         + '<button type="button" data-rtoggle="' + r.id + '">' + (r.active ? "無効化" : "有効化") + "</button>"
@@ -393,10 +416,18 @@
         const name = prompt("氏名", r.name); if (name === null) return;
         const room = prompt("部屋番号", r.room); if (room === null) return;
         const care = prompt("介護度（要支援1/要支援2/要介護1〜5、空欄で指定なし）", r.care_level); if (care === null) return;
+        const mealForm = prompt("食形態（常食/きざみ/ミキサー/ソフト/とろみ付き）", r.meal_form || "常食"); if (mealForm === null) return;
+        const allergy = prompt("アレルギー（空欄でなし）", r.allergy || ""); if (allergy === null) return;
+        const mealNote = prompt("食事メモ（空欄でなし）", r.meal_note || ""); if (mealNote === null) return;
+        const service = prompt("食事提供（する/しない）", r.meal_service ? "する" : "しない"); if (service === null) return;
         const { error } = await db.from("residents").update({
           name: name.trim() || r.name,
           room: room.trim(),
-          care_level: care.trim()
+          care_level: care.trim(),
+          meal_form: mealForm.trim() || r.meal_form,
+          allergy: allergy.trim(),
+          meal_note: mealNote.trim(),
+          meal_service: service.trim() !== "しない"
         }).eq("id", r.id);
         if (error) { alert("エラー: " + error.message); return; }
         loadResidents();
@@ -433,7 +464,11 @@
     const { error } = await db.from("residents").insert({
       name: name,
       room: document.getElementById("resRoom").value.trim(),
-      care_level: document.getElementById("resCare").value
+      care_level: document.getElementById("resCare").value,
+      meal_form: document.getElementById("resMealForm").value,
+      allergy: document.getElementById("resAllergy").value.trim(),
+      meal_note: document.getElementById("resMealNote").value.trim(),
+      meal_service: document.getElementById("resMealService").value === "true"
     });
     if (error) { st.textContent = "エラー: " + error.message; return; }
     st.textContent = "追加しました。";
