@@ -74,49 +74,7 @@
   <div class="header-user" id="headerUser"></div>
 </div>
 
-<div class="group-title">記録・共有</div>
-<a class="menu-card" href="index.html">
-  <span class="menu-icon">📋</span>
-  <span class="menu-main"><span class="menu-title">申し送り</span><div class="menu-sub">日々の申し送り・引き継ぎ</div></span>
-  <span class="menu-badge" id="handoverBadge" style="display:none"></span>
-  <span class="menu-arrow">→</span>
-</a>
-<a class="menu-card" href="meals.html">
-  <span class="menu-icon">🍽️</span>
-  <span class="menu-main"><span class="menu-title">食事管理</span><div class="menu-sub">提供確認・食事止め・食事箋</div></span>
-  <span class="menu-arrow">→</span>
-</a>
-<a class="menu-card" href="sales.html">
-  <span class="menu-icon">🛍️</span>
-  <span class="menu-main"><span class="menu-title">物品販売</span><div class="menu-sub">入居者への販売登録と月間集計</div></span>
-  <span class="menu-arrow">→</span>
-</a>
-
-<div class="group-title">連絡</div>
-<a class="menu-card" href="dm.html">
-  <span class="menu-icon">💬</span>
-  <span class="menu-main"><span class="menu-title">社内チャット</span><div class="menu-sub">全体連絡ルーム・個人DM</div></span>
-  <span class="menu-badge" id="chatBadge" style="display:none"></span>
-  <span class="menu-arrow">→</span>
-</a>
-<a class="menu-card" href="dm.html#thanks">
-  <span class="menu-icon">💌</span>
-  <span class="menu-main"><span class="menu-title">サンクスカード</span><div class="menu-sub">社内メンバーへ感謝のメッセージ</div></span>
-  <span class="menu-arrow">→</span>
-</a>
-
-<div class="group-title">管理・確認</div>
-<a class="menu-card" href="supplies.html">
-  <span class="menu-icon">📦</span>
-  <span class="menu-main"><span class="menu-title">備品在庫</span><div class="menu-sub">在庫の使用・補充・発注</div></span>
-  <span class="menu-badge" id="supplyBadge" style="display:none"></span>
-  <span class="menu-arrow">→</span>
-</a>
-<a class="menu-card" href="master.html" id="masterCard" style="display:none">
-  <span class="menu-icon">⚙️</span>
-  <span class="menu-main"><span class="menu-title">マスタ管理</span><div class="menu-sub">入居者・カテゴリー・商品・備品・職員</div></span>
-  <span class="menu-arrow">→</span>
-</a>
+<div id="menuGroups"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -167,7 +125,7 @@
     currentIsAdmin = !!(prof && prof.role === "admin");
     document.getElementById("loginInfo").textContent = "ログイン中：" + currentName;
     document.getElementById("headerUser").textContent = "現在の担当者：" + currentName + (currentIsAdmin ? "（管理者）" : "");
-    if (currentIsAdmin) document.getElementById("masterCard").style.display = "flex";
+    renderMenu();
     return true;
   }
   document.getElementById("logoutBtn").addEventListener("click", async function () {
@@ -209,15 +167,82 @@
       else { cardBadge.style.display = "none"; }
     }
   }
-  function setupNav() {
+  async function applyFeatureSettings() {
+    const { data } = await db.from("app_settings").select("*");
+    const map = {};
+    (data || []).forEach(function (r) { map[r.key] = r.value; });
+    const feat = {
+      meals: map.feature_meals !== "false",
+      sales: map.feature_sales !== "false",
+      supplies: map.feature_supplies !== "false",
+      chat: map.feature_chat !== "false",
+      thanks: map.feature_thanks !== "false"
+    };
+    let order = ["handovers", "meals", "sales", "chat", "thanks", "supplies", "master"];
+    try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
+    window.__features = feat;
+    window.__menuOrder = order;
+    const nav = document.querySelector(".app-nav");
+    if (nav) {
+      const links = {};
+      nav.querySelectorAll("a").forEach(function (a) { links[a.getAttribute("href")] = a; });
+      if (!feat.sales && links["sales.html"]) links["sales.html"].style.display = "none";
+      if (!feat.supplies && links["supplies.html"]) links["supplies.html"].style.display = "none";
+      if (!feat.chat && links["dm.html"]) links["dm.html"].style.display = "none";
+      const navOrder = { handovers: "index.html", sales: "sales.html", supplies: "supplies.html", chat: "dm.html" };
+      order.forEach(function (key) { const href = navOrder[key]; if (href && links[href]) nav.appendChild(links[href]); });
+      if (links["portal.html"]) nav.appendChild(links["portal.html"]);
+      if (links["master.html"]) nav.appendChild(links["master.html"]);
+    }
+    return feat;
+  }
+  async function featureGuard(key) {
+    const feat = window.__features || (await applyFeatureSettings());
+    if (feat[key]) return true;
+    document.body.innerHTML = '<div style="padding:24px;font-family:sans-serif"><h1>この機能はオフになっています</h1><p>施設設定でこの機能は使わない設定になっています。</p><p><a href="portal.html">ポータルへ戻る</a></p></div>';
+    return false;
+  }
+  async function setupNav() {
     if (!currentIsAdmin) {
       const m = document.getElementById("navMaster");
       if (m) m.style.display = "none";
     }
+    await applyFeatureSettings();
     updateDmBadge();
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
 
+  const MENU_CARDS = {
+    handovers: { group: "記録・共有", href: "index.html", icon: "📋", title: "申し送り", sub: "日々の申し送り・引き継ぎ", badge: "handoverBadge" },
+    meals: { group: "記録・共有", href: "meals.html", icon: "🍽️", title: "食事管理", sub: "提供確認・食事止め・食事箋" },
+    sales: { group: "記録・共有", href: "sales.html", icon: "🛍️", title: "物品販売", sub: "入居者への販売登録と月間集計" },
+    chat: { group: "連絡", href: "dm.html", icon: "💬", title: "社内チャット", sub: "全体連絡ルーム・個人DM", badge: "chatBadge" },
+    thanks: { group: "連絡", href: "dm.html#thanks", icon: "💌", title: "サンクスカード", sub: "社内メンバーへ感謝のメッセージ" },
+    supplies: { group: "管理・確認", href: "supplies.html", icon: "📦", title: "備品在庫", sub: "在庫の使用・補充・発注", badge: "supplyBadge" },
+    master: { group: "管理・確認", href: "master.html", icon: "⚙️", title: "マスタ管理", sub: "入居者・カテゴリー・商品・備品・職員", adminOnly: true }
+  };
+  function renderMenu() {
+    const feat = window.__features || {};
+    const order = window.__menuOrder || Object.keys(MENU_CARDS);
+    const groups = ["記録・共有", "連絡", "管理・確認"];
+    const el = document.getElementById("menuGroups");
+    el.innerHTML = groups.map(function (g) {
+      const cards = order.filter(function (key) {
+        const c = MENU_CARDS[key];
+        if (!c || c.group !== g) return false;
+        if (c.adminOnly && !currentIsAdmin) return false;
+        if (key !== "handovers" && key !== "master" && feat[key] === false) return false;
+        return true;
+      }).map(function (key) {
+        const c = MENU_CARDS[key];
+        return '<a class="menu-card" href="' + c.href + '"><span class="menu-icon">' + c.icon + '</span>'
+          + '<span class="menu-main"><span class="menu-title">' + c.title + '</span><div class="menu-sub">' + c.sub + "</div></span>"
+          + (c.badge ? '<span class="menu-badge" id="' + c.badge + '" style="display:none"></span>' : "")
+          + '<span class="menu-arrow">→</span></a>';
+      }).join("");
+      return cards ? '<div class="group-title">' + g + "</div>" + cards : "";
+    }).join("");
+  }
   async function loadBadges() {
     const { data: handovers, error } = await db.from("handovers").select("id");
     if (error) { if (isNetworkError(error)) showOffline(true); return; }
@@ -242,8 +267,9 @@
     document.getElementById("headerDate").textContent = now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日（" + weekdays[now.getDay()] + "）";
     if (!(await requireLogin())) return;
     await loadSettings();
-    setupNav();
+    await setupNav();
     resetIdle();
+    renderMenu();
     loadBadges();
   })();
 </script>

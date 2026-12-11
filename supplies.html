@@ -185,11 +185,47 @@
     if (total > 0) { badge.textContent = total; badge.style.display = "inline-block"; }
     else { badge.style.display = "none"; }
   }
-  function setupNav() {
+  async function applyFeatureSettings() {
+    const { data } = await db.from("app_settings").select("*");
+    const map = {};
+    (data || []).forEach(function (r) { map[r.key] = r.value; });
+    const feat = {
+      meals: map.feature_meals !== "false",
+      sales: map.feature_sales !== "false",
+      supplies: map.feature_supplies !== "false",
+      chat: map.feature_chat !== "false",
+      thanks: map.feature_thanks !== "false"
+    };
+    let order = ["handovers", "meals", "sales", "chat", "thanks", "supplies", "master"];
+    try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
+    window.__features = feat;
+    window.__menuOrder = order;
+    const nav = document.querySelector(".app-nav");
+    if (nav) {
+      const links = {};
+      nav.querySelectorAll("a").forEach(function (a) { links[a.getAttribute("href")] = a; });
+      if (!feat.sales && links["sales.html"]) links["sales.html"].style.display = "none";
+      if (!feat.supplies && links["supplies.html"]) links["supplies.html"].style.display = "none";
+      if (!feat.chat && links["dm.html"]) links["dm.html"].style.display = "none";
+      const navOrder = { handovers: "index.html", sales: "sales.html", supplies: "supplies.html", chat: "dm.html" };
+      order.forEach(function (key) { const href = navOrder[key]; if (href && links[href]) nav.appendChild(links[href]); });
+      if (links["portal.html"]) nav.appendChild(links["portal.html"]);
+      if (links["master.html"]) nav.appendChild(links["master.html"]);
+    }
+    return feat;
+  }
+  async function featureGuard(key) {
+    const feat = window.__features || (await applyFeatureSettings());
+    if (feat[key]) return true;
+    document.body.innerHTML = '<div style="padding:24px;font-family:sans-serif"><h1>この機能はオフになっています</h1><p>施設設定でこの機能は使わない設定になっています。</p><p><a href="portal.html">ポータルへ戻る</a></p></div>';
+    return false;
+  }
+  async function setupNav() {
     if (!currentIsAdmin) {
       const m = document.getElementById("navMaster");
       if (m) m.style.display = "none";
     }
+    await applyFeatureSettings();
     updateDmBadge();
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
@@ -357,7 +393,8 @@
   (async function () {
     if (!(await requireLogin())) return;
     await loadSettings();
-    setupNav();
+    await setupNav();
+    if (!(await featureGuard("supplies"))) return;
     resetIdle();
     loadAll();
   })();
