@@ -418,6 +418,7 @@
   let videos = [];
   let questions = [];
   let completions = [];
+  let likes = [];
   let roster = [];
   let catFilter = "";
   let currentVideoId = null;
@@ -450,6 +451,12 @@
     const d = new Date(iso);
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
+  function likeCount(videoId) {
+    return likes.filter(function (l) { return l.video_id === videoId; }).length;
+  }
+  function likedByMe(videoId) {
+    return likes.some(function (l) { return l.video_id === videoId && l.user_id === currentUserId; });
+  }
   function questionsOf(videoId) {
     return questions.filter(function (q) { return q.video_id === videoId; }).sort(function (a, b) { return a.sort - b.sort; });
   }
@@ -464,6 +471,8 @@
     questions = qs || [];
     const { data: comps } = await db.from("training_completions").select("*");
     completions = comps || [];
+    const { data: likeRows } = await db.from("training_likes").select("*");
+    likes = likeRows || [];
     const { data: profs } = await db.from("profiles").select("id, name, surname");
     const { data: orderRows } = await db.from("staff_order").select("user_id, sort");
     const orderMap = {};
@@ -539,7 +548,7 @@
     });
     document.getElementById("videoList").innerHTML = rows.length ? rows.map(function (v) {
       const done = completionOf(v.id, currentUserId);
-      return '<div class="manual-card" data-open="' + v.id + '"><span class="cat-badge">' + escapeHtml(v.category_name || "その他") + "</span><b>" + escapeHtml(v.title) + '</b> <span class="' + (done ? "status-done" : "status-todo") + '">' + (done ? "完了" : "未受講") + '</span><div class="mc-meta">' + (v.scheduled_month ? "実施予定：" + v.scheduled_month + " ／ " : "") + "問題" + questionsOf(v.id).length + "問</div></div>";
+      return '<div class="manual-card" data-open="' + v.id + '"><span class="cat-badge">' + escapeHtml(v.category_name || "その他") + "</span><b>" + escapeHtml(v.title) + '</b> <span class="' + (done ? "status-done" : "status-todo") + '">' + (done ? "完了" : "未受講") + '</span><div class="mc-meta">' + (v.scheduled_month ? "実施予定：" + v.scheduled_month + " ／ " : "") + "問題" + questionsOf(v.id).length + "問 ／ ♥ " + likeCount(v.id) + "</div></div>";
     }).join("") : '<p class="subtitle">動画はありません。</p>';
     bindOpen();
   }
@@ -607,12 +616,21 @@
       + (v.scheduled_month ? '<div class="mc-meta">実施予定：' + v.scheduled_month + "</div>" : "")
       + player
       + (v.description ? '<div class="detail-desc">' + escapeHtml(v.description) + "</div>" : "")
+      + '<div style="margin-top:10px"><button type="button" id="likeBtn">' + (likedByMe(v.id) ? "♥ いいね済み" : "♡ いいね") + "（" + likeCount(v.id) + "）</button></div>"
       + doneHtml
       + (done ? "" : quizHtml
         + '<label>感想（振り返り）' + (v.statutory ? "【必須】" : "【任意】") + '<textarea id="reflection" rows="4" placeholder="学んだこと・現場で活かすこと"></textarea></label>'
         + '<button type="button" id="completeBtn">受講完了にする</button><p id="completeStatus"></p>')
       + ((currentIsAdmin || v.created_by === currentUserId) ? '<div style="margin-top:16px"><button type="button" id="editBtn">編集する</button> <button type="button" id="delBtn">削除する</button></div><div id="editBox"></div>' : "");
     document.getElementById("backBtn").addEventListener("click", closeDetail);
+    document.getElementById("likeBtn").addEventListener("click", async function () {
+      if (likedByMe(v.id)) {
+        await db.from("training_likes").delete().eq("video_id", v.id).eq("user_id", currentUserId);
+      } else {
+        await db.from("training_likes").insert({ video_id: v.id, user_id: currentUserId });
+      }
+      loadAll();
+    });
     const cBtn = document.getElementById("completeBtn");
     if (cBtn) cBtn.addEventListener("click", async function () {
       const st = document.getElementById("completeStatus");
