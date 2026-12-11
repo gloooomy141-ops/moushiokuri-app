@@ -82,7 +82,7 @@
 <div id="offlineBanner" class="offline-banner">⚠ つながりません。紙の連絡ノートに書いておいてください。つながったら、ここから入力し直してください。<br><button type="button" id="offlineRetry">もう一度つなぐ</button></div>
 
 <div class="mode-tabs">
-  <button type="button" id="mtabTarget" class="active">対象</button>
+  <button type="button" id="mtabTarget" class="active">入居者</button>
   <button type="button" id="mtabCategory">カテゴリー</button>
   <button type="button" id="mtabProducts">商品</button>
   <button type="button" id="mtabAccounts">職員</button>
@@ -292,10 +292,10 @@
         
     const targets = data.filter(function (m) { return m.category === "target"; });
     const cats = data.filter(function (m) { return m.category === "category"; });
-    masterList.innerHTML =
-      
-       '<h3>対象</h3>' + targets.map(function (m, i) { return masterRow(m, i, targets.length); }).join("")
-      + '<h3>カテゴリー</h3>' + cats.map(function (m, i) { return categoryRow(m, i, cats.length); }).join("");
+    const showTargets = document.getElementById("masterCategory").value !== "category";
+    masterList.innerHTML = showTargets
+      ? '<h3>入居者</h3>' + targets.map(function (m, i) { return masterRow(m, i, targets.length); }).join("")
+      : '<h3>カテゴリー</h3>' + cats.map(function (m, i) { return categoryRow(m, i, cats.length); }).join("");
     masterList.querySelectorAll("button[data-move]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const id = Number(btn.getAttribute("data-move"));
