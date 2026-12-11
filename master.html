@@ -253,7 +253,12 @@
     return email || "";
   }
 
-  function accountRow(p) {
+  let accountsCache = [];
+  function staffMoveButtons(p, i, n) {
+    return '<button type="button" class="move-btn" data-smove="' + p.id + '" data-dir="up"' + (i === 0 ? ' disabled' : '') + '>▲</button>'
+      + '<button type="button" class="move-btn" data-smove="' + p.id + '" data-dir="down"' + (i === n - 1 ? ' disabled' : '') + '>▼</button>';
+  }
+  function accountRow(p, i, n) {
     const isAdmin = (p.role === "admin");
     const badge = isAdmin
       ? '<span class="badge badge-on">管理者</span>'
@@ -261,6 +266,7 @@
     const self = (p.id === currentUserId);
     return '<div class="master-row"><span>' + escapeHtml(p.name || "") + badge
       + '<br><small>ID: ' + escapeHtml(loginIdOf(p.email)) + (self ? '（自分）' : '') + ' ／ 苗字：' + escapeHtml(p.surname || "未設定") + '</small></span>'
+      + staffMoveButtons(p, i, n)
       + '<button type="button" data-surname="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '" data-current="' + escapeHtml(p.surname || "") + '">苗字</button>'
       + '<button type="button" data-pw="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '">パスワード</button>'
       + '<button type="button" data-role="' + p.id + '" data-next="' + (isAdmin ? "staff" : "admin") + '" data-name="' + escapeHtml(p.name || "") + '">権限</button>'
@@ -270,7 +276,32 @@
   async function loadAccounts() {
     const { data, error } = await db.from("profiles").select("id, email, name, role, surname").order("name", { ascending: true });
     if (error) { accountList.textContent = "アカウント読み込み失敗: " + error.message; return; }
-    accountList.innerHTML = data.map(accountRow).join("");
+    const { data: orderData } = await db.from("staff_order").select("user_id, sort");
+    const orderMap = {};
+    (orderData || []).forEach(function (o) { orderMap[o.user_id] = o.sort; });
+    data.sort(function (a, b) {
+      const sa = orderMap[a.id] === undefined ? 9999 : orderMap[a.id];
+      const sb = orderMap[b.id] === undefined ? 9999 : orderMap[b.id];
+      return sa - sb || (a.name || "").localeCompare(b.name || "", "ja");
+    });
+    accountsCache = data;
+    accountList.innerHTML = data.map(function (p, i) { return accountRow(p, i, data.length); }).join("");
+    accountList.querySelectorAll("button[data-smove]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = btn.getAttribute("data-smove");
+        const dir = btn.getAttribute("data-dir") === "up" ? -1 : 1;
+        const list = accountsCache.slice();
+        const i = list.findIndex(function (p) { return p.id === id; });
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+        const rows = list.map(function (p, k) { return { user_id: p.id, sort: k + 1 }; });
+        const { error } = await db.from("staff_order").upsert(rows);
+        if (error) { accountStatus.textContent = "並び替え失敗: " + error.message; return; }
+        accountStatus.textContent = "並び替えました";
+        loadAccounts();
+      });
+    });
         accountList.querySelectorAll("button[data-surname]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const name = btn.getAttribute("data-name");

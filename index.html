@@ -551,10 +551,18 @@
     }).join("");
   }
     async function loadMasters() {
-        const { data: profs } = await db.from("profiles").select("name, surname");
+        const { data: profs } = await db.from("profiles").select("id, name, surname");
+    const { data: orderData } = await db.from("staff_order").select("user_id, sort");
+    const orderMap = {};
+    (orderData || []).forEach(function (o) { orderMap[o.user_id] = o.sort; });
     const plist = [];
     (profs || []).forEach(function (p) {
       if (p.name && !plist.some(function (x) { return x.name === p.name; })) plist.push(p);
+    });
+    plist.sort(function (a, b) {
+      const sa = orderMap[a.id] === undefined ? 9999 : orderMap[a.id];
+      const sb = orderMap[b.id] === undefined ? 9999 : orderMap[b.id];
+      return sa - sb || a.name.localeCompare(b.name, "ja");
     });
     const surnameCount = {};
     plist.forEach(function (p) { if (p.surname) surnameCount[p.surname] = (surnameCount[p.surname] || 0) + 1; });
