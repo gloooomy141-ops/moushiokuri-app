@@ -101,7 +101,8 @@
   <button type="button" id="mtabSupplies">備品</button>
   <button type="button" id="mtabAccounts">職員</button>
   <button type="button" id="mtabCommittees">委員会</button>
-  <button type="button" id="mtabShifts">シフト</button>
+  <button type="button" id="mtabMeals">食事</button>
+<button type="button" id="mtabShifts">シフト</button>
 <button type="button" id="mtabFacility">施設</button>
 </div>
 <div id="sectionResidents">
@@ -285,6 +286,30 @@
 <div id="committeeList"></div>
 </div>
 
+<div id="sectionMeals" style="display:none">
+<h2>食事の設定</h2>
+<label>おやつ提供
+  <select id="snackSetting">
+    <option value="true">提供する</option>
+    <option value="false">提供しない</option>
+  </select>
+</label>
+<h3>食事単価（1食あたり）</h3>
+<label>朝食（円）
+  <input type="number" id="priceBreakfast" min="0">
+</label>
+<label>昼食（円）
+  <input type="number" id="priceLunch" min="0">
+</label>
+<label>夕食（円）
+  <input type="number" id="priceDinner" min="0">
+</label>
+<label>おやつ（円・おやつ提供する施設のみ使用）
+  <input type="number" id="priceSnack" min="0">
+</label>
+<button type="button" id="saveMealsBtn">食事設定を保存する</button>
+<p id="mealsStatus"></p>
+</div>
 <div id="sectionShifts" style="display:none">
 <h2>シフト・希望休の設定</h2>
 <h3>対象期間</h3>
@@ -301,12 +326,6 @@
 <div id="sectionFacility" style="display:none">
 <h2>施設設定</h2>
 <p class="subtitle">施設ごとの機能のオンオフ。変更は管理者だけができます。</p>
-<label>おやつ提供
-  <select id="snackSetting">
-    <option value="true">提供する</option>
-    <option value="false">提供しない</option>
-  </select>
-</label>
 <h3>表示する機能</h3>
 <p class="subtitle">オフにした機能はメニューから消え、開けなくなります。</p>
 <label class="feat-label"><input type="checkbox" id="featMinutes">議事録</label>
@@ -328,19 +347,6 @@
 <label class="feat-label"><input type="checkbox" id="navSales">物品販売</label>
 <label class="feat-label"><input type="checkbox" id="navChat">社内チャット</label>
 <label class="feat-label"><input type="checkbox" id="navSupplies">備品在庫</label>
-<h3>食事単価（1食あたり）</h3>
-<label>朝食（円）
-  <input type="number" id="priceBreakfast" min="0">
-</label>
-<label>昼食（円）
-  <input type="number" id="priceLunch" min="0">
-</label>
-<label>夕食（円）
-  <input type="number" id="priceDinner" min="0">
-</label>
-<label>おやつ（円・おやつ提供する施設のみ使用）
-  <input type="number" id="priceSnack" min="0">
-</label>
 <button type="button" id="saveFacilityBtn">施設設定を保存する</button>
 <p id="facilityStatus"></p>
 </div>
@@ -539,7 +545,7 @@
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   function setMasterTab(name) {
-    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Shifts", "Facility"].forEach(function (t) {
+    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Meals", "Shifts", "Facility"].forEach(function (t) {
       document.getElementById("mtab" + t).classList.toggle("active", t.toLowerCase() === name);
     });
     document.getElementById("sectionResidents").style.display = name === "target" ? "block" : "none";
@@ -550,8 +556,10 @@
     document.getElementById("sectionCommittees").style.display = name === "committees" ? "block" : "none";
     document.getElementById("sectionFacility").style.display = name === "facility" ? "block" : "none";
     document.getElementById("sectionShifts").style.display = name === "shifts" ? "block" : "none";
+    document.getElementById("sectionMeals").style.display = name === "meals" ? "block" : "none";
     if (name === "committees") loadCommittees();
     if (name === "shifts") loadShiftMaster();
+    if (name === "meals") loadFacilitySettings();
     if (name === "category") {
       document.getElementById("masterCategory").value = "category";
       loadMasters();
@@ -565,7 +573,11 @@
   document.getElementById("mtabCommittees").addEventListener("click", function () { setMasterTab("committees"); });
   document.getElementById("mtabFacility").addEventListener("click", function () { setMasterTab("facility"); });
   document.getElementById("mtabShifts").addEventListener("click", function () { setMasterTab("shifts"); });
+  document.getElementById("mtabMeals").addEventListener("click", function () { setMasterTab("meals"); });
   let committeesCache = [];
+  function localDateStr(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
   function fiscalYearOf(dateStr) {
     const y = Number(dateStr.slice(0, 4));
     const mm = Number(dateStr.slice(5, 7));
@@ -732,6 +744,19 @@
       });
     });
   }
+  document.getElementById("saveMealsBtn").addEventListener("click", async function () {
+    const st = document.getElementById("mealsStatus");
+    const now = new Date().toISOString();
+    const rows = [
+      { key: "snack_enabled", value: document.getElementById("snackSetting").value, updated_at: now },
+      { key: "meal_price_breakfast", value: String(Math.max(0, parseInt(document.getElementById("priceBreakfast").value, 10) || 0)), updated_at: now },
+      { key: "meal_price_lunch", value: String(Math.max(0, parseInt(document.getElementById("priceLunch").value, 10) || 0)), updated_at: now },
+      { key: "meal_price_dinner", value: String(Math.max(0, parseInt(document.getElementById("priceDinner").value, 10) || 0)), updated_at: now },
+      { key: "meal_price_snack", value: String(Math.max(0, parseInt(document.getElementById("priceSnack").value, 10) || 0)), updated_at: now }
+    ];
+    const { error } = await db.from("app_settings").upsert(rows);
+    st.textContent = error ? "保存できませんでした。" : "保存しました。";
+  });
   document.getElementById("saveFacilityBtn").addEventListener("click", async function () {
     const st = document.getElementById("facilityStatus");
     const navCheckedCount = ["navHandovers", "navMinutes", "navShifts", "navMeals", "navSales", "navChat", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
