@@ -211,8 +211,7 @@
   });
 
   // 無操作5分で自動ログアウト（4分時点で警告）
-  let idleTimer = null;
-  let warnTimer = null;
+  let lastActivityAt = Date.now();
   let warnBox = null;
   function showIdleWarn() {
     if (!warnBox) {
@@ -225,15 +224,21 @@
     warnBox.style.display = "block";
   }
   function resetIdle() {
+    lastActivityAt = Date.now();
     if (warnBox) warnBox.style.display = "none";
-    clearTimeout(idleTimer);
-    clearTimeout(warnTimer);
-    warnTimer = setTimeout(showIdleWarn, 4 * 60 * 1000);
-    idleTimer = setTimeout(async function () {
-      await db.auth.signOut();
-      location.href = "login.html";
-    }, 5 * 60 * 1000);
   }
+  async function idleLogout() {
+    await db.auth.signOut();
+    location.href = "login.html";
+  }
+  setInterval(function () {
+    const elapsed = Date.now() - lastActivityAt;
+    if (elapsed >= 5 * 60 * 1000) { idleLogout(); return; }
+    if (elapsed >= 4 * 60 * 1000) showIdleWarn();
+  }, 15000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && Date.now() - lastActivityAt >= 5 * 60 * 1000) idleLogout();
+  });
     ["click", "keydown", "touchstart", "wheel"].forEach(function (ev) {
     document.addEventListener(ev, resetIdle, { passive: true });
   });

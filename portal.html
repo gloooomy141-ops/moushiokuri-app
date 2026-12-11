@@ -134,19 +134,26 @@
     location.href = "login.html";
   });
 
-  let idleTimer = null;
-  let warnTimer = null;
+  let lastActivityAt = Date.now();
   function resetIdle() {
-    clearTimeout(idleTimer);
-    clearTimeout(warnTimer);
-    document.getElementById("idleBanner").style.display = "none";
-    warnTimer = setTimeout(function () { document.getElementById("idleBanner").style.display = "block"; }, 4 * 60 * 1000);
-    idleTimer = setTimeout(async function () {
-      await db.auth.signOut();
-      location.href = "login.html";
-    }, 5 * 60 * 1000);
+    lastActivityAt = Date.now();
+    const b = document.getElementById("idleBanner");
+    if (b) b.style.display = "none";
   }
-  ["click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, resetIdle); });
+  ["click", "keydown", "touchstart", "wheel"].forEach(function (ev) { document.addEventListener(ev, resetIdle, { passive: true }); });
+  async function idleLogout() {
+    await db.auth.signOut();
+    location.href = "login.html";
+  }
+  setInterval(function () {
+    const elapsed = Date.now() - lastActivityAt;
+    if (elapsed >= 5 * 60 * 1000) { idleLogout(); return; }
+    const b = document.getElementById("idleBanner");
+    if (b) b.style.display = elapsed >= 4 * 60 * 1000 ? "block" : "none";
+  }, 15000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && Date.now() - lastActivityAt >= 5 * 60 * 1000) idleLogout();
+  });
 
   async function groupUnreadCount() {
     const { data: gr } = await db.from("group_reads").select("last_read_at").eq("user_id", currentUserId).maybeSingle();
