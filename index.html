@@ -29,6 +29,10 @@
   .ranking { background: #fff5f8; border: 1px solid #f3c2d4; border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
   .ranking-title { font-weight: bold; color: #b0235a; margin-bottom: 4px; }
   .ranking-row { font-size: 15px; }
+  .card.pinned { border: 2px solid #e8a13a; background: #fffaf0; }
+  .appends { margin-top: 8px; }
+  .append-item { background: #f4f8ff; border-left: 3px solid #7aa7e8; padding: 6px 8px; margin: 6px 0; border-radius: 0 6px 6px 0; }
+  .append-meta { font-size: 11px; color: #666; margin-top: 2px; }
   .nav { margin-top: 32px; font-size: 16px; }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .topbar span { flex: 1; font-size: 13px; color: #666; }
@@ -109,6 +113,7 @@
   let roster = [];
   let likeMapCache = {};
   let allLikes = [];
+  let appendMapCache = {};
   let viewYear = new Date().getFullYear();
   let viewMonth = new Date().getMonth();
   let viewAll = false;
@@ -184,6 +189,12 @@
     allLikes.forEach(function (l) {
       if (!likeMapCache[l.handover_id]) likeMapCache[l.handover_id] = [];
       likeMapCache[l.handover_id].push(l);
+    });
+    const { data: appsData } = await db.from("appends").select("*").order("id", { ascending: true });
+    appendMapCache = {};
+    (appsData || []).forEach(function (a) {
+      if (!appendMapCache[a.handover_id]) appendMapCache[a.handover_id] = [];
+      appendMapCache[a.handover_id].push(a);
     }); 
     const attMap = {};
     const attRes = await db.from("attachments").select("*").is("removed_at", null).order("created_at", { ascending: true });
@@ -237,13 +248,15 @@
       return true;
     });
     if (!rows.length) { list.textContent = "該当する申し送りがありません。"; return; }
+    rows.sort(function (a, b) { return (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0) || b.id - a.id; });
     list.innerHTML = rows.map(function (row) {
       const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
       const cat = categoryName(row.category_id);
-      return '<div class="card"><div data-content="' + row.id + '">' + escapeHtml(row.content || "") + '</div>'
+      return '<div class="card' + (row.is_pinned ? ' pinned' : '') + '"><div data-content="' + row.id + '">' + (row.is_pinned ? '📌 ' : '') + escapeHtml(row.content || "") + '</div>'
         + photoSection(row) + linkSection(row)
         + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
         + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + ' ／ ' + when + '</div>'
+        + appendSection(row)
         + checkSection(row, confMapCache[row.id] || [])
         + likeSection(row)
         + ownerControls(row) + '</div>';
@@ -258,6 +271,58 @@
         } else {
           await db.from("likes").insert({ handover_id: hid, user_id: currentUserId, user_name: currentName });
         }
+        load();
+      });
+    });
+    list.querySelectorAll("button[data-pin]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const hid = Number(btn.getAttribute("data-pin"));
+        const row = allRows.find(function (r) { return r.id === hid; });
+        await db.from("handovers").update({ is_pinned: !(row && row.is_pinned) }).eq("id", hid);
+        load();
+      });
+    });
+    list.querySelectorAll("button[data-addapp]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const hid = btn.getAttribute("data-addapp");
+        const form = list.querySelector('div[data-appform="' + hid + '"]');
+        if (form) form.style.display = "";
+      });
+    });
+    list.querySelectorAll("button[data-cancelapp]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const hid = btn.getAttribute("data-cancelapp");
+        const form = list.querySelector('div[data-appform="' + hid + '"]');
+        if (form) form.style.display = "none";
+      });
+    });
+    list.querySelectorAll("button[data-saveapp]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const hid = Number(btn.getAttribute("data-saveapp"));
+        const ta = list.querySelector('textarea[data-apptext="' + hid + '"]');
+        const text = ta ? ta.value.trim() : "";
+        if (!text) return;
+        await db.from("appends").insert({ handover_id: hid, user_id: currentUserId, user_name: currentName, content: text });
+        load();
+      });
+    });
+    list.querySelectorAll("button[data-editapp]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const aid = Number(btn.getAttribute("data-editapp"));
+        let cur = null;
+        Object.keys(appendMapCache).forEach(function (k) {
+          appendMapCache[k].forEach(function (a) { if (a.id === aid) cur = a; });
+        });
+        const text = prompt("追記を編集", cur ? cur.content : "");
+        if (text === null || !text.trim()) return;
+        await db.from("appends").update({ content: text.trim() }).eq("id", aid);
+        load();
+      });
+    });
+    list.querySelectorAll("button[data-delapp]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        if (!confirm("この追記を削除しますか？")) return;
+        await db.from("appends").delete().eq("id", Number(btn.getAttribute("data-delapp")));
         load();
       });
     });
@@ -405,6 +470,7 @@
     const mine = !!(row.created_by && row.created_by === currentUserId);
     if (!mine && !currentIsAdmin) return "";
     return '<div class="check-row">'
+      + '<button type="button" class="small-btn" data-pin="' + row.id + '">' + (row.is_pinned ? '📌 解除' : '📌 ピン留め') + '</button>'
       + '<button type="button" class="small-btn" data-edit="' + row.id + '">編集</button>'
           + '<button type="button" class="small-btn" data-delpost="' + row.id + '">削除</button></div>';
   }
@@ -432,7 +498,28 @@
     return html;
   }
 
-      function likeSection(row) {
+      function appendSection(row) {
+    const apps = appendMapCache[row.id] || [];
+    let html = '<div class="appends">';
+    apps.forEach(function (a) {
+      const when = a.created_at ? new Date(a.created_at).toLocaleString("ja-JP") : "";
+      html += '<div class="append-item"><div>' + escapeHtml(a.content || "") + '</div>'
+        + '<div class="append-meta">追記：' + escapeHtml(displayNameOf(a.user_name || "")) + ' ／ ' + when + '</div>';
+      if (a.user_id === currentUserId || currentIsAdmin) {
+        html += '<div class="check-row"><button type="button" class="small-btn" data-editapp="' + a.id + '">編集</button>'
+          + '<button type="button" class="small-btn" data-delapp="' + a.id + '">削除</button></div>';
+      }
+      html += '</div>';
+    });
+    html += '<div class="check-row"><button type="button" class="small-btn" data-addapp="' + row.id + '">追記する</button></div>'
+      + '<div data-appform="' + row.id + '" style="display:none">'
+      + '<textarea data-apptext="' + row.id + '" rows="2" placeholder="追記を書く"></textarea>'
+      + '<div class="check-row"><button type="button" data-saveapp="' + row.id + '">保存</button>'
+      + '<button type="button" data-cancelapp="' + row.id + '">やめる</button></div></div>';
+    html += '</div>';
+    return html;
+  }
+  function likeSection(row) {
     const likes = likeMapCache[row.id] || [];
     const mine = likes.some(function (l) { return l.user_id === currentUserId; });
     const isOwn = row.created_by && row.created_by === currentUserId;
