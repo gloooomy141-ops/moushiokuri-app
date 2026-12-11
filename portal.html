@@ -187,12 +187,13 @@
       thanks: map.feature_thanks !== "false",
       tasks: map.feature_tasks !== "false",
       manuals: map.feature_manuals !== "false",
+      training: map.feature_training !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -206,6 +207,7 @@
         chat: { href: "dm.html", label: "DM", badge: true },
         tasks: { href: "dm.html#tasks", label: "タスク" },
         manuals: { href: "manuals.html", label: "マニュアル" },
+        training: { href: "training.html", label: "研修" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
@@ -252,6 +254,7 @@
     thanks: { group: "連絡", href: "dm.html#thanks", icon: "💌", title: "サンクスカード", sub: "社内メンバーへ感謝のメッセージ" },
     tasks: { group: "連絡", href: "dm.html#tasks", icon: "📋", title: "タスク依頼", sub: "期限付きのお願い・やること", badge: "tasksBadge" },
     manuals: { group: "記録・共有", href: "manuals.html", icon: "📖", title: "マニュアル管理", sub: "手順・機器操作・緊急時対応" },
+    training: { group: "記録・共有", href: "training.html", icon: "🎓", title: "研修動画", sub: "法定研修・介護技術と受講記録", badge: "trainingBadge" },
     shifts: { group: "管理・確認", href: "shifts.html", icon: "🗓️", title: "シフト・希望休", sub: "シフト表と希望休・有給", badge: "shiftsBadge" },
     supplies: { group: "管理・確認", href: "supplies.html", icon: "📦", title: "備品在庫", sub: "在庫の使用・補充・発注", badge: "supplyBadge" },
     master: { group: "管理・確認", href: "master.html", icon: "⚙️", title: "マスタ管理", sub: "入居者・カテゴリー・商品・備品・職員", adminOnly: true }
@@ -279,6 +282,16 @@
     }).join("");
   }
   async function loadBadges() {
+    if (window.__features && window.__features.training) {
+      const now = new Date();
+      const curMonth = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+      const { data: statVideos } = await db.from("training_videos").select("id, scheduled_month").eq("statutory", true);
+      const { data: myComps } = await db.from("training_completions").select("video_id").eq("user_id", currentUserId);
+      const doneIds = (myComps || []).map(function (c) { return c.video_id; });
+      const pending = (statVideos || []).filter(function (v) { return doneIds.indexOf(v.id) < 0 && (!v.scheduled_month || v.scheduled_month <= curMonth); }).length;
+      const el = document.getElementById("trainingBadge");
+      if (el && pending) { el.textContent = "未受講 " + pending; el.style.display = "inline-block"; }
+    }
     if (window.__features && window.__features.tasks) {
       const { data: myTasks } = await db.from("tasks").select("id, due_date").eq("assignee_id", currentUserId).eq("done", false);
       const el = document.getElementById("tasksBadge");
