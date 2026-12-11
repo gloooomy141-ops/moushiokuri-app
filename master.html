@@ -80,6 +80,7 @@
   const SUPABASE_ANON_KEY = "sb_publishable_CvtgujkVFgaA0S--Ma_Cng_p68a4vBv";
 
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js"); }
   const masterStatus = document.getElementById("masterStatus");
   const masterList = document.getElementById("masterList");
   let mastersCache = [];
