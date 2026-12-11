@@ -181,19 +181,6 @@
 <div class="grid-wrap"><table class="req-grid" id="reqGrid"></table></div>
 <div id="cellPanel" style="display:none"></div>
 <p id="reqStatus"></p>
-<div id="adminSection" style="display:none">
-<h3>対象期間の管理（管理者）</h3>
-<div id="periodList"></div>
-<label>期間名 <input type="text" id="perName" placeholder="例：2027年2月分"></label>
-<label>開始日 <input type="date" id="perStart"></label>
-<label>終了日 <input type="date" id="perEnd"></label>
-<label>締切日 <input type="date" id="perDeadline"></label>
-<button type="button" id="perAddBtn">期間を追加する</button>
-<p id="perStatus"></p>
-<h3>有給の付与日数（管理者）</h3>
-<div id="grantList"></div>
-</div>
-</div>
 <nav class="app-nav">
   <a href="index.html">申し送り</a>
   <a href="sales.html">販売</a>
@@ -387,8 +374,6 @@
     shiftFiles = files || [];
     const { data: reqs } = await db.from("shift_requests").select("*").order("request_date", { ascending: true });
     requests = reqs || [];
-    const { data: settingsRows } = await db.from("app_settings").select("*").eq("key", "wish_deadline_day");
-    if (settingsRows && settingsRows.length) wishDeadlineDay = parseInt(settingsRows[0].value, 10) || 20;
     const { data: pers } = await db.from("shift_periods").select("*").order("start_date", { ascending: true });
     periods = pers || [];
     renderPeriodOptions();
@@ -437,22 +422,7 @@
     const labels = Array.from(new Set(shiftFiles.map(function (f) { return f.year_month; })));
     sp.innerHTML = labels.map(function (l) { return "<option value='" + escapeHtml(l) + "'>" + escapeHtml(l) + "</option>"; }).join("");
     if (spPrev && labels.indexOf(spPrev) >= 0) sp.value = spPrev;
-    renderPeriodList();
   }
-  function renderPeriodList() {
-    if (!currentIsAdmin) return;
-    document.getElementById("periodList").innerHTML = periods.map(function (p) {
-      return '<div class="req-row">' + escapeHtml(periodLabel(p)) + " ／ 締切 " + escapeHtml(p.deadline_date) + ' <button type="button" data-delper="' + p.id + '">削除</button></div>';
-    }).join("") || "<p>期間がありません。</p>";
-    document.querySelectorAll("[data-delper]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        if (!confirm("この期間を削除しますか？（入力済みの希望は消えません）")) return;
-        await db.from("shift_periods").delete().eq("id", Number(btn.dataset.delper));
-        loadAll();
-      });
-    });
-  }
-
   async function renderShiftFiles() {
     const month = document.getElementById("shiftPeriodSelect").value;
     document.getElementById("shiftMonths").innerHTML = "";
@@ -516,7 +486,6 @@
     return localDateStr(d);
   }
   let reqYear = 0, reqMonth = 0;
-  let wishDeadlineDay = 20;
   let periods = [];
   let currentPeriod = null;
 
@@ -598,19 +567,6 @@
       btn.addEventListener("click", function () {
         const parts = btn.dataset.cell.split("|");
         openCellPanel(parts[0], parts[1]);
-      });
-    });
-    if (!currentIsAdmin) return;
-    document.getElementById("grantList").innerHTML = roster.map(function (r) {
-      const usedCount = requests.filter(function (x) { return x.user_id === r.id && x.kind === "有給" && fiscalYear(x.request_date) === fy && x.request_date < localDateStr(new Date()); }).length;
-      return '<div class="req-row">' + escapeHtml(r.display) + "：付与 " + '<input type="number" min="0" style="width:70px" id="grant-' + r.id + '" value="' + (grants[r.id] || 0) + '"> 日 ／ 使用 ' + usedCount + "日 ／ 残り " + ((grants[r.id] || 0) - usedCount) + '日 <button type="button" data-grant="' + r.id + '">保存</button></div>';
-    }).join("");
-    document.querySelectorAll("[data-grant]").forEach(function (btn) {
-      btn.addEventListener("click", async function () {
-        const uid = btn.dataset.grant;
-        const days = Math.max(0, parseInt(document.getElementById("grant-" + uid).value, 10) || 0);
-        await db.from("leave_grants").upsert({ user_id: uid, granted_days: days, updated_at: new Date().toISOString() });
-        loadAll();
       });
     });
   }
@@ -720,20 +676,6 @@
     renderRequests();
   });
   document.getElementById("shiftPeriodSelect").addEventListener("change", renderShiftFiles);
-  document.getElementById("perAddBtn").addEventListener("click", async function () {
-    const st = document.getElementById("perStatus");
-    const name = document.getElementById("perName").value.trim();
-    const start = document.getElementById("perStart").value;
-    const end = document.getElementById("perEnd").value;
-    const deadline = document.getElementById("perDeadline").value;
-    if (!name || !start || !end || !deadline) { st.textContent = "全部入力してください。"; return; }
-    if (end < start) { st.textContent = "終了日が開始日より前です。"; return; }
-    const { error } = await db.from("shift_periods").insert({ name: name, start_date: start, end_date: end, deadline_date: deadline });
-    if (error) { st.textContent = "追加できませんでした。"; return; }
-    st.textContent = "追加しました。";
-    loadAll();
-  });
-
   document.getElementById("upBtn").addEventListener("click", async function () {
     const st = document.getElementById("upStatus");
     const month = document.getElementById("upPeriod").value;
@@ -759,7 +701,6 @@
     const now = new Date();
     if (currentIsAdmin) {
       document.getElementById("shiftUploadBox").style.display = "block";
-      document.getElementById("adminSection").style.display = "block";
     }
     loadAll();
   })();

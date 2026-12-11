@@ -101,7 +101,8 @@
   <button type="button" id="mtabSupplies">備品</button>
   <button type="button" id="mtabAccounts">職員</button>
   <button type="button" id="mtabCommittees">委員会</button>
-  <button type="button" id="mtabFacility">施設</button>
+  <button type="button" id="mtabShifts">シフト</button>
+<button type="button" id="mtabFacility">施設</button>
 </div>
 <div id="sectionResidents">
 <h2>入居者マスタ <span id="residentCount"></span></h2>
@@ -284,6 +285,19 @@
 <div id="committeeList"></div>
 </div>
 
+<div id="sectionShifts" style="display:none">
+<h2>シフト・希望休の設定</h2>
+<h3>対象期間</h3>
+<div id="periodList"></div>
+<label>期間名 <input type="text" id="perName" placeholder="例：2027年2月分"></label>
+<label>開始日 <input type="date" id="perStart"></label>
+<label>終了日 <input type="date" id="perEnd"></label>
+<label>締切日 <input type="date" id="perDeadline"></label>
+<button type="button" id="perAddBtn">期間を追加する</button>
+<p id="perStatus"></p>
+<h3>有給の付与日数</h3>
+<div id="grantList"></div>
+</div>
 <div id="sectionFacility" style="display:none">
 <h2>施設設定</h2>
 <p class="subtitle">施設ごとの機能のオンオフ。変更は管理者だけができます。</p>
@@ -326,9 +340,6 @@
 </label>
 <label>おやつ（円・おやつ提供する施設のみ使用）
   <input type="number" id="priceSnack" min="0">
-</label>
-<label>希望休の締切日（前月の何日まで）
-  <input type="number" id="wishDeadline" min="1" max="28">
 </label>
 <button type="button" id="saveFacilityBtn">施設設定を保存する</button>
 <p id="facilityStatus"></p>
@@ -528,7 +539,7 @@
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   function setMasterTab(name) {
-    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Facility"].forEach(function (t) {
+    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Shifts", "Facility"].forEach(function (t) {
       document.getElementById("mtab" + t).classList.toggle("active", t.toLowerCase() === name);
     });
     document.getElementById("sectionResidents").style.display = name === "target" ? "block" : "none";
@@ -538,7 +549,9 @@
     document.getElementById("sectionAccounts").style.display = name === "accounts" ? "block" : "none";
     document.getElementById("sectionCommittees").style.display = name === "committees" ? "block" : "none";
     document.getElementById("sectionFacility").style.display = name === "facility" ? "block" : "none";
+    document.getElementById("sectionShifts").style.display = name === "shifts" ? "block" : "none";
     if (name === "committees") loadCommittees();
+    if (name === "shifts") loadShiftMaster();
     if (name === "category") {
       document.getElementById("masterCategory").value = "category";
       loadMasters();
@@ -551,7 +564,70 @@
   document.getElementById("mtabAccounts").addEventListener("click", function () { setMasterTab("accounts"); });
   document.getElementById("mtabCommittees").addEventListener("click", function () { setMasterTab("committees"); });
   document.getElementById("mtabFacility").addEventListener("click", function () { setMasterTab("facility"); });
+  document.getElementById("mtabShifts").addEventListener("click", function () { setMasterTab("shifts"); });
   let committeesCache = [];
+  function fiscalYearOf(dateStr) {
+    const y = Number(dateStr.slice(0, 4));
+    const mm = Number(dateStr.slice(5, 7));
+    return mm >= 4 ? y : y - 1;
+  }
+  async function loadShiftMaster() {
+    const { data: pers } = await db.from("shift_periods").select("*").order("start_date", { ascending: true });
+    document.getElementById("periodList").innerHTML = (pers || []).map(function (p) {
+      return '<div class="master-row"><span>' + escapeHtml(p.name) + "（" + escapeHtml(p.start_date) + "〜" + escapeHtml(p.end_date) + "）／ 締切 " + escapeHtml(p.deadline_date) + '</span> <button type="button" data-delper="' + p.id + '">削除</button></div>';
+    }).join("") || "<p>期間がありません。</p>";
+    document.querySelectorAll("[data-delper]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        if (!confirm("この期間を削除しますか？（入力済みの希望は消えません）")) return;
+        await db.from("shift_periods").delete().eq("id", Number(btn.dataset.delper));
+        loadShiftMaster();
+      });
+    });
+    const { data: profs } = await db.from("profiles").select("id, name, surname");
+    const { data: ords } = await db.from("staff_order").select("*");
+    const orderMap = {};
+    (ords || []).forEach(function (o) { orderMap[o.user_id] = o.sort; });
+    const plist = (profs || []).filter(function (p) { return p.name; });
+    plist.sort(function (a, b) {
+      const sa = orderMap[a.id] === undefined ? 9999 : orderMap[a.id];
+      const sb = orderMap[b.id] === undefined ? 9999 : orderMap[b.id];
+      return sa - sb || a.name.localeCompare(b.name, "ja");
+    });
+    const { data: gs } = await db.from("leave_grants").select("*");
+    const grants = {};
+    (gs || []).forEach(function (g) { grants[g.user_id] = g.granted_days; });
+    const { data: reqs } = await db.from("shift_requests").select("*");
+    const fy = fiscalYearOf(localDateStr(new Date()));
+    const today = localDateStr(new Date());
+    document.getElementById("grantList").innerHTML = plist.map(function (p) {
+      const used = (reqs || []).filter(function (x) { return x.user_id === p.id && x.kind === "有給" && fiscalYearOf(x.request_date) === fy && x.request_date < today; }).length;
+      const planned = (reqs || []).filter(function (x) { return x.user_id === p.id && x.kind === "有給" && fiscalYearOf(x.request_date) === fy && x.request_date >= today; }).length;
+      return '<div class="master-row"><span>' + escapeHtml(p.name) + "：付与 " + '<input type="number" min="0" style="width:70px" id="grant-' + p.id + '" value="' + (grants[p.id] || 0) + '"> 日 ／ 使用済み ' + used + "日 ／ 予定 " + planned + "日 ／ 残り " + ((grants[p.id] || 0) - used - planned) + '日</span> <button type="button" data-grant="' + p.id + '">保存</button></div>';
+    }).join("");
+    document.querySelectorAll("[data-grant]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const uid = btn.dataset.grant;
+        const days = Math.max(0, parseInt(document.getElementById("grant-" + uid).value, 10) || 0);
+        await db.from("leave_grants").upsert({ user_id: uid, granted_days: days, updated_at: new Date().toISOString() });
+        loadShiftMaster();
+      });
+    });
+  }
+  document.getElementById("perAddBtn").addEventListener("click", async function () {
+    const st = document.getElementById("perStatus");
+    const name = document.getElementById("perName").value.trim();
+    const start = document.getElementById("perStart").value;
+    const end = document.getElementById("perEnd").value;
+    const deadline = document.getElementById("perDeadline").value;
+    if (!name || !start || !end || !deadline) { st.textContent = "全部入力してください。"; return; }
+    if (end < start) { st.textContent = "終了日が開始日より前です。"; return; }
+    const { error } = await db.from("shift_periods").insert({ name: name, start_date: start, end_date: end, deadline_date: deadline });
+    if (error) { st.textContent = "追加できませんでした。"; return; }
+    st.textContent = "追加しました。";
+    document.getElementById("perName").value = "";
+    loadShiftMaster();
+  });
+
   async function loadCommittees() {
     const { data, error } = await db.from("committees").select("*").order("sort", { ascending: true }).order("id", { ascending: true });
     if (error) { if (isNetworkError(error)) showOffline(true); return; }
@@ -618,7 +694,6 @@
     document.getElementById("priceLunch").value = map.meal_price_lunch || "";
     document.getElementById("priceDinner").value = map.meal_price_dinner || "";
     document.getElementById("priceSnack").value = map.meal_price_snack || "";
-    document.getElementById("wishDeadline").value = map.wish_deadline_day || "20";
     document.getElementById("featMinutes").checked = map.feature_minutes !== "false";
     document.getElementById("featShifts").checked = map.feature_shifts !== "false";
     document.getElementById("featMeals").checked = map.feature_meals !== "false";
@@ -668,7 +743,6 @@
       { key: "meal_price_lunch", value: String(Math.max(0, parseInt(document.getElementById("priceLunch").value, 10) || 0)), updated_at: now },
       { key: "meal_price_dinner", value: String(Math.max(0, parseInt(document.getElementById("priceDinner").value, 10) || 0)), updated_at: now },
       { key: "meal_price_snack", value: String(Math.max(0, parseInt(document.getElementById("priceSnack").value, 10) || 0)), updated_at: now },
-      { key: "wish_deadline_day", value: String(Math.min(28, Math.max(1, parseInt(document.getElementById("wishDeadline").value, 10) || 20))), updated_at: now },
       { key: "feature_minutes", value: document.getElementById("featMinutes").checked ? "true" : "false", updated_at: now },
       { key: "feature_shifts", value: document.getElementById("featShifts").checked ? "true" : "false", updated_at: now },
       { key: "feature_meals", value: document.getElementById("featMeals").checked ? "true" : "false", updated_at: now },
