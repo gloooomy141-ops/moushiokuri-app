@@ -66,6 +66,8 @@
   .room-badge { font-size: 13px; font-weight: bold; color: #ffffff; background: #14532d; border-radius: 10px; padding: 2px 10px; margin-left: 6px; }
   .care-badge { font-size: 12px; color: #555555; background: #eeeeee; border-radius: 10px; padding: 2px 8px; margin-left: 6px; }
   body.dark .care-badge { background: #333333; color: #cccccc; }
+  .feat-label { display: block; margin: 8px 0; font-size: 16px; }
+  .feat-label input { display: inline-block; width: auto; margin-right: 8px; }
   .mode-tabs { display: flex; gap: 6px; margin: 12px 0; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
   .mode-tabs button { flex: none; width: auto; padding: 12px 16px; font-size: 15px; font-weight: bold; border-radius: 10px; border: 1px solid #cccccc; background: #ffffff; cursor: pointer; white-space: nowrap; }
   .mode-tabs button.active { background: #14532d; color: #ffffff; border-color: #14532d; }
@@ -282,11 +284,11 @@
 </label>
 <h3>表示する機能</h3>
 <p class="subtitle">オフにした機能はメニューから消え、開けなくなります。</p>
-<label><input type="checkbox" id="featMeals"> 食事管理</label>
-<label><input type="checkbox" id="featSales"> 物品販売</label>
-<label><input type="checkbox" id="featSupplies"> 備品在庫</label>
-<label><input type="checkbox" id="featChat"> 社内チャット</label>
-<label><input type="checkbox" id="featThanks"> サンクスカード</label>
+<label class="feat-label"><input type="checkbox" id="featMeals">食事管理</label>
+<label class="feat-label"><input type="checkbox" id="featSales">物品販売</label>
+<label class="feat-label"><input type="checkbox" id="featSupplies">備品在庫</label>
+<label class="feat-label"><input type="checkbox" id="featChat">社内チャット</label>
+<label class="feat-label"><input type="checkbox" id="featThanks">サンクスカード</label>
 <h3>メニューの並び順</h3>
 <p class="subtitle">▲▼で並び替えると、ポータルのメニューと下部ナビの順番が変わります。</p>
 <div id="menuOrderList"></div>
