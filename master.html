@@ -18,6 +18,8 @@
   .badge { font-size: 12px; font-weight: bold; border-radius: 4px; padding: 2px 6px; margin-left: 8px; }
   .badge-on { color: #0a7d33; border: 1px solid #0a7d33; }
   .badge-off { color: #b26a00; border: 1px solid #b26a00; }
+  .move-btn { min-width: 44px; font-size: 16px; }
+  .move-btn:disabled { opacity: 0.3; }
   .nav { margin-bottom: 16px; }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .topbar span { flex: 1; font-size: 13px; color: #666; }
@@ -144,8 +146,26 @@
     const cats = data.filter(function (m) { return m.category === "category"; });
     masterList.innerHTML =
       
-       '<h3>対象</h3>' + targets.map(masterRow).join("")
-      + '<h3>カテゴリー</h3>' + cats.map(categoryRow).join("");
+       '<h3>対象</h3>' + targets.map(function (m, i) { return masterRow(m, i, targets.length); }).join("")
+      + '<h3>カテゴリー</h3>' + cats.map(function (m, i) { return categoryRow(m, i, cats.length); }).join("");
+    masterList.querySelectorAll("button[data-move]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = Number(btn.getAttribute("data-move"));
+        const dir = btn.getAttribute("data-dir") === "up" ? -1 : 1;
+        const row = mastersCache.find(function (m) { return m.id === id; });
+        if (!row) return;
+        const list = mastersCache.filter(function (m) { return m.category === row.category; });
+        const i = list.findIndex(function (m) { return m.id === id; });
+        const j = i + dir;
+        if (j < 0 || j >= list.length) return;
+        const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+        for (let k = 0; k < list.length; k++) {
+          await db.from("masters").update({ sort: k + 1 }).eq("id", list[k].id);
+        }
+        masterStatus.textContent = "並び替えました";
+        loadMasters();
+      });
+    });
     masterList.querySelectorAll("button[data-del]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const id = btn.getAttribute("data-del");
@@ -168,18 +188,24 @@
       });
     });
   }
-  function masterRow(m) {
+  function moveButtons(m, i, n) {
+    return '<button type="button" class="move-btn" data-move="' + m.id + '" data-dir="up"' + (i === 0 ? ' disabled' : '') + '>▲</button>'
+      + '<button type="button" class="move-btn" data-move="' + m.id + '" data-dir="down"' + (i === n - 1 ? ' disabled' : '') + '>▼</button>';
+  }
+  function masterRow(m, i, n) {
     return '<div class="master-row"><span>' + escapeHtml(m.name) + '</span>'
+      + moveButtons(m, i, n)
       + '<button type="button" data-del="' + m.id + '" data-name="'
       + escapeHtml(m.name) + '">削除</button></div>';
   }
 
-    function categoryRow(m) {
+    function categoryRow(m, i, n) {
     const off = (m.active === false);
     const badge = off
       ? '<span class="badge badge-off">無効</span>'
       : '<span class="badge badge-on">有効</span>';
     return '<div class="master-row' + (off ? ' off' : '') + '"><span>' + escapeHtml(m.name) + badge + '</span>'
+      + moveButtons(m, i, n)
       + '<button type="button" data-toggle="' + m.id + '" data-next="' + (off ? '1' : '0') + '">'
       + (off ? '有効化' : '無効化') + '</button></div>';
     }
