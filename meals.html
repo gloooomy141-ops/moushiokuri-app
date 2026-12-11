@@ -63,7 +63,8 @@
   body.dark .stop-row { border-color: #333333; }
   body.dark .history-box { background: #242424; }
   .app-nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #ffffff; border-top: 1px solid #cccccc; z-index: 50; }
-  .app-nav a { flex: 1; text-align: center; padding: 14px 4px; color: #333333; text-decoration: none; font-weight: bold; font-size: 16px; }
+  .app-nav { overflow-x: auto; }
+  .app-nav a { flex: 1 0 auto; min-width: 64px; text-align: center; padding: 14px 4px; color: #333333; text-decoration: none; font-weight: bold; font-size: 16px; }
   .app-nav a.active { color: #d32f2f; }
   .nav-badge { background: #d32f2f; color: #ffffff; border-radius: 10px; padding: 0 6px; font-size: 12px; margin-left: 4px; }
   body { padding-bottom: 72px; }

@@ -43,7 +43,8 @@
   body.dark .master-row { border-color: #444444; }
   body.dark .settings-box { border-color: #444444; }
   .app-nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #ffffff; border-top: 1px solid #cccccc; z-index: 50; }
-  .app-nav a { flex: 1; text-align: center; padding: 14px 4px; color: #333333; text-decoration: none; font-weight: bold; font-size: 16px; }
+  .app-nav { overflow-x: auto; }
+  .app-nav a { flex: 1 0 auto; min-width: 64px; text-align: center; padding: 14px 4px; color: #333333; text-decoration: none; font-weight: bold; font-size: 16px; }
   .app-nav a.active { color: #d32f2f; }
   .nav-badge { background: #d32f2f; color: #ffffff; border-radius: 10px; padding: 0 6px; font-size: 12px; margin-left: 4px; }
   body { padding-bottom: 72px; }
@@ -293,7 +294,7 @@
 <p class="subtitle">▲▼で並び替えると、ポータルのメニューと下部ナビの順番が変わります。</p>
 <div id="menuOrderList"></div>
 <h3>ナビに出す項目</h3>
-<p class="subtitle">よく使うものだけ下部ナビに出せます。出さないものはポータルから開きます。ポータルとマスタは常に出ます。</p>
+<p class="subtitle">よく使うものだけ下部ナビに出せます。出さないものはポータルから開きます。ポータルとマスタは常に出ます。見た目が崩れないよう、選べるのは5つまでです。</p>
 <label class="feat-label"><input type="checkbox" id="navHandovers">申し送り</label>
 <label class="feat-label"><input type="checkbox" id="navMeals">食事管理</label>
 <label class="feat-label"><input type="checkbox" id="navSales">物品販売</label>
@@ -569,6 +570,8 @@
   }
   document.getElementById("saveFacilityBtn").addEventListener("click", async function () {
     const st = document.getElementById("facilityStatus");
+    const navCheckedCount = ["navHandovers", "navMeals", "navSales", "navChat", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
+    if (navCheckedCount > 5) { st.textContent = "ナビに出せるのは5つまでです。減らしてください。"; return; }
     const now = new Date().toISOString();
     const rows = [
       { key: "snack_enabled", value: document.getElementById("snackSetting").value, updated_at: now },
