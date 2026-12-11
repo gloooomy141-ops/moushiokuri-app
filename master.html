@@ -217,12 +217,8 @@
     else { badge.style.display = "none"; }
   }
   function setupNav() {
-    if (currentRole !== "admin") {
-      const m = document.getElementById("navMaster");
-      if (m) m.style.display = "none";
-    }
     updateDmBadge();
-    db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).subscribe();
+    try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   async function loadMasters() {
     const { data, error } = await db
