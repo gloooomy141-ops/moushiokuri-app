@@ -195,16 +195,19 @@
       sales: map.feature_sales !== "false",
       supplies: map.feature_supplies !== "false",
       chat: map.feature_chat !== "false",
-      thanks: map.feature_thanks !== "false"
+      thanks: map.feature_thanks !== "false",
+      minutes: map.feature_minutes !== "false"
     };
-    let order = ["handovers", "meals", "sales", "chat", "thanks", "supplies", "master"];
+    let order = ["handovers", "minutes", "meals", "sales", "chat", "thanks", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
+    ["handovers", "minutes", "meals", "sales", "chat", "thanks", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
     if (nav) {
       const NAV_DEFS = {
         handovers: { href: "index.html", label: "申し送り" },
+        minutes: { href: "minutes.html", label: "議事録" },
         meals: { href: "meals.html", label: "食事" },
         sales: { href: "sales.html", label: "販売" },
         chat: { href: "dm.html", label: "DM", badge: true },
@@ -218,7 +221,7 @@
       const ordered = order.filter(function (k) { return navItems.indexOf(k) >= 0 && NAV_DEFS[k]; });
       if (ordered.indexOf("portal") < 0) ordered.push("portal");
       if (ordered.indexOf("master") < 0) ordered.push("master");
-      const featureOf = { meals: feat.meals, sales: feat.sales, supplies: feat.supplies, chat: feat.chat };
+      const featureOf = { minutes: feat.minutes, meals: feat.meals, sales: feat.sales, supplies: feat.supplies, chat: feat.chat };
       nav.innerHTML = ordered.filter(function (k) { return featureOf[k] !== false; }).map(function (k) {
         const d = NAV_DEFS[k];
         const active = d.href === page ? ' class="active"' : "";
