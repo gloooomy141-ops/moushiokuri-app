@@ -360,6 +360,7 @@
 <label class="feat-label"><input type="checkbox" id="featTasks">タスク依頼</label>
 <label class="feat-label"><input type="checkbox" id="featManuals">マニュアル管理</label>
 <label class="feat-label"><input type="checkbox" id="featTraining">研修動画</label>
+<label class="feat-label"><input type="checkbox" id="featTechnique">技術動画</label>
 <h3>メニューの並び順</h3>
 <p class="subtitle">▲▼で並び替えると、ポータルのメニューと下部ナビの順番が変わります。</p>
 <div id="menuOrderList"></div>
@@ -374,6 +375,7 @@
 <label class="feat-label"><input type="checkbox" id="navTasks">タスク依頼</label>
 <label class="feat-label"><input type="checkbox" id="navManuals">マニュアル管理</label>
 <label class="feat-label"><input type="checkbox" id="navTraining">研修動画</label>
+<label class="feat-label"><input type="checkbox" id="navTechnique">技術動画</label>
 <label class="feat-label"><input type="checkbox" id="navSupplies">備品在庫</label>
 <button type="button" id="saveFacilityBtn">施設設定を保存する</button>
 <p id="facilityStatus"></p>
@@ -531,12 +533,13 @@
       tasks: map.feature_tasks !== "false",
       manuals: map.feature_manuals !== "false",
       training: map.feature_training !== "false",
+      technique: map.feature_technique !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -551,6 +554,7 @@
         tasks: { href: "dm.html#tasks", label: "タスク" },
         manuals: { href: "manuals.html", label: "マニュアル" },
         training: { href: "training.html", label: "研修" },
+        technique: { href: "technique.html", label: "技術動画" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
@@ -761,8 +765,9 @@
     document.getElementById("featTasks").checked = map.feature_tasks !== "false";
     document.getElementById("featManuals").checked = map.feature_manuals !== "false";
     document.getElementById("featTraining").checked = map.feature_training !== "false";
+    document.getElementById("featTechnique").checked = map.feature_technique !== "false";
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) menuOrderState = parsed; } catch (err) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"].forEach(function (k) { if (menuOrderState.indexOf(k) < 0) menuOrderState.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"].forEach(function (k) { if (menuOrderState.indexOf(k) < 0) menuOrderState.push(k); });
     renderMenuOrder();
     let navItems = ["handovers", "sales", "chat", "supplies"];
     try { const parsedNav = JSON.parse(map.nav_items || "[]"); if (Array.isArray(parsedNav) && parsedNav.length) navItems = parsedNav; } catch (err) {}
@@ -773,8 +778,12 @@
     document.getElementById("navSales").checked = navItems.indexOf("sales") >= 0;
     document.getElementById("navChat").checked = navItems.indexOf("chat") >= 0;
     document.getElementById("navSupplies").checked = navItems.indexOf("supplies") >= 0;
+    document.getElementById("navTasks").checked = navItems.indexOf("tasks") >= 0;
+    document.getElementById("navManuals").checked = navItems.indexOf("manuals") >= 0;
+    document.getElementById("navTraining").checked = navItems.indexOf("training") >= 0;
+    document.getElementById("navTechnique").checked = navItems.indexOf("technique") >= 0;
   }
-  const MENU_LABELS = { handovers: "申し送り", minutes: "議事録", shifts: "シフト・希望休", meals: "食事管理", sales: "物品販売", chat: "社内チャット", thanks: "サンクスカード", tasks: "タスク依頼", manuals: "マニュアル管理", training: "研修動画", supplies: "備品在庫", master: "マスタ管理" };
+  const MENU_LABELS = { handovers: "申し送り", minutes: "議事録", shifts: "シフト・希望休", meals: "食事管理", sales: "物品販売", chat: "社内チャット", thanks: "サンクスカード", tasks: "タスク依頼", manuals: "マニュアル管理", training: "研修動画", technique: "技術動画", supplies: "備品在庫", master: "マスタ管理" };
   let menuOrderState = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "supplies", "master"];
   function renderMenuOrder() {
     const el = document.getElementById("menuOrderList");
@@ -980,7 +989,7 @@
   });
   document.getElementById("saveFacilityBtn").addEventListener("click", async function () {
     const st = document.getElementById("facilityStatus");
-    const navCheckedCount = ["navHandovers", "navMinutes", "navShifts", "navMeals", "navSales", "navChat", "navTasks", "navManuals", "navTraining", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
+    const navCheckedCount = ["navHandovers", "navMinutes", "navShifts", "navMeals", "navSales", "navChat", "navTasks", "navManuals", "navTraining", "navTechnique", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
     if (navCheckedCount > 5) { st.textContent = "ナビに出せるのは5つまでです。減らしてください。"; return; }
     const now = new Date().toISOString();
     const rows = [
@@ -999,8 +1008,9 @@
       { key: "feature_tasks", value: document.getElementById("featTasks").checked ? "true" : "false", updated_at: now },
       { key: "feature_manuals", value: document.getElementById("featManuals").checked ? "true" : "false", updated_at: now },
       { key: "feature_training", value: document.getElementById("featTraining").checked ? "true" : "false", updated_at: now },
+      { key: "feature_technique", value: document.getElementById("featTechnique").checked ? "true" : "false", updated_at: now },
       { key: "menu_order", value: JSON.stringify(menuOrderState), updated_at: now },
-      { key: "nav_items", value: JSON.stringify([["handovers", "navHandovers"], ["minutes", "navMinutes"], ["shifts", "navShifts"], ["meals", "navMeals"], ["sales", "navSales"], ["chat", "navChat"], ["supplies", "navSupplies"]].filter(function (pair) { return document.getElementById(pair[1]).checked; }).map(function (pair) { return pair[0]; })), updated_at: now }
+      { key: "nav_items", value: JSON.stringify([["handovers", "navHandovers"], ["minutes", "navMinutes"], ["shifts", "navShifts"], ["meals", "navMeals"], ["sales", "navSales"], ["chat", "navChat"], ["tasks", "navTasks"], ["manuals", "navManuals"], ["training", "navTraining"], ["technique", "navTechnique"], ["supplies", "navSupplies"]].filter(function (pair) { return document.getElementById(pair[1]).checked; }).map(function (pair) { return pair[0]; })), updated_at: now }
     ];
     const { error } = await db.from("app_settings").upsert(rows, { onConflict: "key" });
     st.textContent = error ? "エラー: " + error.message : "保存しました。";
