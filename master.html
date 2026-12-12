@@ -391,6 +391,8 @@
 <p id="autoStatus"></p>
 <div id="autoPreview" style="overflow-x:auto"></div>
 <button type="button" id="autoApplyBtn" style="display:none">この案で確定する</button>
+<button type="button" id="simBtn">ダミー構成で試す（匿名・保存しない）</button>
+<div id="simResult" style="overflow-x:auto"></div>
 <h3>シフトCSV取り込み</h3>
 <p class="subtitle">月間シフト表（職員×日付の表）をCSVで取り込みます。Excelで「CSV（カンマ区切り）」として保存したファイルを選んでください。</p>
 <label>対象年月 <input type="month" id="csvMonth"></label>
@@ -908,6 +910,123 @@
     status.textContent = "確定しました：" + inserts.length + "件。シフト画面で確認できます。";
     document.getElementById("autoApplyBtn").style.display = "none";
     autoPending = null;
+  });
+  document.getElementById("simBtn").addEventListener("click", function () {
+    const needs = {
+      early: Number(document.getElementById("needEarly").value) || 0,
+      day: Number(document.getElementById("needDay").value) || 0,
+      daySun: Number(document.getElementById("needDaySun").value) || 0,
+      late: Number(document.getElementById("needLate").value) || 0
+    };
+    // 匿名ダミー構成（実名は使わない）
+    const staff = [];
+    for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i, job: "介護", kinds: [], maxStreak: 5, maxNights: 6 });
+    staff.push({ id: "cn", name: "夜勤専従介護", job: "介護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12 });
+    staff.push({ id: "pe", name: "早番パート", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0 });
+    staff.push({ id: "d1", name: "派遣", job: "介護", kinds: [], maxStreak: 5, maxNights: 6 });
+    staff.push({ id: "dl", name: "遅番派遣（週4）", job: "介護", kinds: ["遅番"], maxStreak: 5, maxNights: 0, maxPerWeek: 4 });
+    staff.push({ id: "p9", name: "9-16パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
+    staff.push({ id: "p10", name: "10-16:30パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
+    for (let i = 1; i <= 2; i++) staff.push({ id: "nd" + i, name: "日勤看護" + i, job: "看護", kinds: ["日勤"], maxStreak: 5, maxNights: 0 });
+    for (let i = 1; i <= 5; i++) staff.push({ id: "nn" + i, name: "夜勤看護" + i, job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10 });
+    const period = autoPeriods.find(function (p) { return String(p.id) === document.getElementById("autoPeriod").value; });
+    const startStr = period ? period.start_date : localDateStr(new Date());
+    const endStr = period ? period.end_date : startStr;
+    const dates = [];
+    for (let d = new Date(startStr + "T00:00:00"); ; d.setDate(d.getDate() + 1)) {
+      const ds = localDateStr(d);
+      dates.push(ds);
+      if (ds >= endStr) break;
+    }
+    const assigned = {}, nightsCount = {}, workCount = {};
+    staff.forEach(function (p) { nightsCount[p.id] = 0; workCount[p.id] = 0; });
+    function weekKey(ds) {
+      const d = new Date(ds + "T00:00:00");
+      const monday = new Date(d);
+      monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      return localDateStr(monday);
+    }
+    function canWork(p, dateStr, kind) {
+      if (assigned[p.id + "|" + dateStr]) return false;
+      if (p.kinds.length && p.kinds.indexOf(kind) < 0) return false;
+      const dow = new Date(dateStr + "T00:00:00").getDay();
+      if (p.offDow && p.offDow.indexOf(dow) >= 0) return false;
+      const idx = dates.indexOf(dateStr);
+      if (idx > 0 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤") return false;
+      let streak = 0;
+      for (let i = idx - 1; i >= 0; i--) {
+        const a = assigned[p.id + "|" + dates[i]];
+        if (a && a !== "明け") streak++;
+        else break;
+      }
+      if (streak >= p.maxStreak) return false;
+      if (kind === "夜勤" && nightsCount[p.id] >= p.maxNights) return false;
+      if (p.maxPerWeek) {
+        const wk = weekKey(dateStr);
+        let count = 0;
+        dates.forEach(function (ds) {
+          if (weekKey(ds) === wk && assigned[p.id + "|" + ds] && assigned[p.id + "|" + ds] !== "明け") count++;
+        });
+        if (count >= p.maxPerWeek) return false;
+      }
+      return true;
+    }
+    function pick(candidates, dateStr, kind) {
+      const sorted = candidates.filter(function (p) { return canWork(p, dateStr, kind); }).sort(function (a, b) {
+        if (kind === "夜勤" && nightsCount[a.id] !== nightsCount[b.id]) return nightsCount[a.id] - nightsCount[b.id];
+        return workCount[a.id] - workCount[b.id];
+      });
+      return sorted[0] || null;
+    }
+    const shortages = [];
+    dates.forEach(function (dateStr) {
+      const dow = new Date(dateStr + "T00:00:00").getDay();
+      const care = staff.filter(function (p) { return p.job === "介護"; });
+      const nurses = staff.filter(function (p) { return p.job === "看護"; });
+      let nightCare = pick(care, dateStr, "夜勤");
+      if (nightCare) { assigned[nightCare.id + "|" + dateStr] = "夜勤"; nightsCount[nightCare.id]++; workCount[nightCare.id]++; }
+      else shortages.push(dateStr + " 夜勤（介護）");
+      let nightNurse = pick(nurses, dateStr, "夜勤");
+      if (nightNurse) { assigned[nightNurse.id + "|" + dateStr] = "夜勤"; nightsCount[nightNurse.id]++; workCount[nightNurse.id]++; }
+      else {
+        const second = pick(care, dateStr, "夜勤");
+        if (second) { assigned[second.id + "|" + dateStr] = "夜勤"; nightsCount[second.id]++; workCount[second.id]++; }
+        else shortages.push(dateStr + " 夜勤（看護）");
+      }
+      [["早番", needs.early], ["遅番", needs.late], ["日勤", dow === 0 ? needs.daySun : needs.day]].forEach(function (pair) {
+        for (let i = 0; i < pair[1]; i++) {
+          const p = pick(care, dateStr, pair[0]);
+          if (p) { assigned[p.id + "|" + dateStr] = pair[0]; workCount[p.id]++; }
+          else shortages.push(dateStr + " " + pair[0]);
+        }
+      });
+      staff.forEach(function (p) {
+        const idx = dates.indexOf(dateStr);
+        if (assigned[p.id + "|" + dateStr] === "夜勤" && idx + 1 < dates.length && !assigned[p.id + "|" + dates[idx + 1]]) {
+          assigned[p.id + "|" + dates[idx + 1]] = "明け";
+        }
+      });
+    });
+    const KIND_CHAR = { "早番": "早", "日勤": "日", "遅番": "遅", "夜勤": "夜", "明け": "明" };
+    let html = '<p class="subtitle">ダミー構成シミュレーション（' + startStr + "〜" + endStr + "）不足 " + shortages.length + "件"
+      + (shortages.length ? "：" + escapeHtml(shortages.slice(0, 15).join("、")) + (shortages.length > 15 ? "…" : "") : "") + "</p>";
+    html += '<table style="border-collapse:collapse;font-size:11px"><tr><th style="border:1px solid #ccc;padding:2px;position:sticky;left:0;background:#fff">職員</th>'
+      + dates.map(function (ds) {
+          const d = new Date(ds + "T00:00:00");
+          const color = d.getDay() === 0 ? "#dc2626" : d.getDay() === 6 ? "#2563eb" : "#111";
+          return '<th style="border:1px solid #ccc;padding:2px;color:' + color + '">' + d.getDate() + "</th>";
+        }).join("") + '<th style="border:1px solid #ccc;padding:2px">勤務/夜勤</th></tr>';
+    staff.forEach(function (p) {
+      html += '<tr><th style="border:1px solid #ccc;padding:2px;white-space:nowrap;position:sticky;left:0;background:#fff;text-align:left">' + escapeHtml(p.name) + "</th>"
+        + dates.map(function (ds) {
+            const kind = assigned[p.id + "|" + ds] || "";
+            const bg = kind === "夜勤" ? "#bfdbfe" : kind === "明け" ? "#e5e7eb" : kind ? "#dcfce7" : "#fff";
+            return '<td style="border:1px solid #ccc;padding:2px;text-align:center;background:' + bg + '">' + (KIND_CHAR[kind] || "") + "</td>";
+          }).join("")
+        + '<td style="border:1px solid #ccc;padding:2px;text-align:center">' + workCount[p.id] + "/" + nightsCount[p.id] + "</td></tr>";
+    });
+    html += "</table>";
+    document.getElementById("simResult").innerHTML = html;
   });
   let csvParsedRows = [];
   const CSV_KIND_MAP = { "早": "早番", "日": "日勤", "遅": "遅番", "夜": "夜勤", "明": "明け", "研": "研修", "休": "希望休", "有": "有給", "リ": "リフレッシュ休暇", "冬": "冬休み", "公": "希望休" };
