@@ -154,8 +154,14 @@
 <div>お怪我・状態（複数選択可）</div>
 <div id="fInjury" class="chip-row"></div>
 <h3>6. 状況の詳細・直後の対応</h3>
-<label>状況の詳細 <textarea id="fSituation" rows="4" placeholder="どのような状況で、何が起きたかを具体的に記載してください"></textarea></label>
-<label>直後の対応 <textarea id="fResponse" rows="3" placeholder="気づいた直後に行った対応、報告した相手などを記載してください"></textarea></label>
+<div>状況の定型文（タップで入ります）</div>
+<div id="tplSituation" class="chip-row"></div>
+<label>状況の詳細 <textarea id="fSituation" rows="4" placeholder="定型文を選んで、必要なら書き足してください"></textarea></label>
+<div>対応の定型文</div>
+<div id="tplResponse" class="chip-row"></div>
+<label>直後の対応 <textarea id="fResponse" rows="3" placeholder="定型文を選んで、必要なら書き足してください"></textarea></label>
+<button type="button" id="quickToggleBtn">かんたん入力（写真・家族連絡を隠す）</button>
+<div id="quickHide">
 <h3>7. 写真添付・人体図</h3>
 <label>写真（最大6枚） <input type="file" id="fPhotos" accept="image/*" multiple></label>
 <div>
@@ -186,6 +192,7 @@
 <div id="fPartners" class="chip-row"></div>
 <label>ご家族の反応・対応詳細 <textarea id="fFamilyReaction" rows="3" placeholder="どのようにご説明し、どのようなご理解・ご意見をいただいたかを記載してください"></textarea></label>
 <p class="subtitle">発生原因の分析・再発防止策は、報告作成後に詳細画面の「編集・追記」から記入できます。</p>
+</div>
 <button type="button" id="createBtn">この内容で報告する</button>
 <button type="button" id="draftBtn">下書き保存</button>
 <p id="createStatus"></p>
@@ -626,6 +633,32 @@
     document.getElementById("createBox").open = false;
     loadAll();
   }
+  const TEMPLATES = {
+    situation: ["移動介助中、バランスを崩しそうになった", "ベッドから立ち上がろうとしていた", "車椅子への移乗時にふらついた", "食事中にむせ込んだ", "トイレ誘導時に足がもつれた", "離床センサーが鳴り、ベッド柵を乗り越えようとしていた", "薬の飲み忘れに気づいた", "床に座り込んでいた"],
+    response: ["すぐに支えて転倒を防いだ", "その場で怪我がないことを確認した", "看護師に報告し、様子観察となった", "家族へ連絡し、状況を説明した", "ベッドに戻し、安静にした", "管理者に報告し、指示を受けた"],
+    cause: ["見守りが行き届いていなかった", "介助時の声かけが不足していた", "環境（段差・障害物）が影響した", "本人の体調・筋力低下が影響した", "職員間の情報共有が不足していた"],
+    prevention: ["介助時は必ずフォローできる位置に入る", "離床センサーの設定を見直す", "職員間で情報を共有し、見守りを強化する", "環境を整備する（障害物の除去）", "介助方法を職員会議で再確認する"]
+  };
+  function renderTemplates(elId, texts, targetId) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.innerHTML = texts.map(function (t) { return '<button type="button" class="chip" data-tpl="' + escapeHtml(t) + '">' + escapeHtml(t) + "</button>"; }).join("");
+    el.querySelectorAll("[data-tpl]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const ta = document.getElementById(targetId);
+        ta.value = ta.value ? ta.value + "\n" + b.dataset.tpl : b.dataset.tpl;
+        ta.focus();
+      });
+    });
+  }
+  renderTemplates("tplSituation", TEMPLATES.situation, "fSituation");
+  renderTemplates("tplResponse", TEMPLATES.response, "fResponse");
+  document.getElementById("quickToggleBtn").addEventListener("click", function () {
+    const box = document.getElementById("quickHide");
+    const hidden = box.style.display === "none";
+    box.style.display = hidden ? "block" : "none";
+    document.getElementById("quickToggleBtn").textContent = hidden ? "かんたん入力（写真・家族連絡を隠す）" : "写真・家族連絡を表示する";
+  });
   document.getElementById("createBtn").addEventListener("click", function () { saveReport(false); });
   document.getElementById("draftBtn").addEventListener("click", function () { saveReport(true); });
   function resetForm() {
@@ -833,7 +866,7 @@
       + detailRow("要因（チェック）", a.cause_tags)
       + detailRow("対応（チェック）", a.response_tags)
       + detailRow("カンファレンス", a.conference)
-      + (isMine(a) ? '<div class="no-print"><div>要因（複数選択可）</div><div id="dCauseTags" class="chip-row"></div><div>対応（複数選択可）</div><div id="dResponseTags" class="chip-row"></div><label>発生原因の分析 <textarea id="dCause" rows="3">' + escapeHtml(a.cause || "") + '</textarea></label><label>再発防止策 <textarea id="dPrevention" rows="3">' + escapeHtml(a.prevention || "") + '</textarea></label><label>カンファレンスの必要性 <select id="dConference"><option value="">未選択</option><option value="必要">必要</option><option value="不要">不要</option></select></label><label>家族への説明方法 <select id="dFamilyMethod"><option value="">未選択</option><option value="面会">面会</option><option value="電話">電話</option></select></label><button type="button" id="saveCauseBtn">対策・振り返りを保存する</button></div>' : "")
+      + (isMine(a) ? '<div class="no-print"><div>原因の定型文</div><div id="tplCause" class="chip-row"></div><div>防止策の定型文</div><div id="tplPrevention" class="chip-row"></div><div>要因（複数選択可）</div><div id="dCauseTags" class="chip-row"></div><div>対応（複数選択可）</div><div id="dResponseTags" class="chip-row"></div><label>発生原因の分析 <textarea id="dCause" rows="3">' + escapeHtml(a.cause || "") + '</textarea></label><label>再発防止策 <textarea id="dPrevention" rows="3">' + escapeHtml(a.prevention || "") + '</textarea></label><label>カンファレンスの必要性 <select id="dConference"><option value="">未選択</option><option value="必要">必要</option><option value="不要">不要</option></select></label><label>家族への説明方法 <select id="dFamilyMethod"><option value="">未選択</option><option value="面会">面会</option><option value="電話">電話</option></select></label><button type="button" id="saveCauseBtn">対策・振り返りを保存する</button></div>' : "")
       + "<h3>閲覧確認（既読）</h3>"
       + '<p class="subtitle">確認済み ' + confs.length + " / " + roster.length + "名</p>"
       + (!a.is_draft && !mine ? '<button type="button" id="confirmBtn" class="no-print">確認しました（既読）</button>' : "")
@@ -857,6 +890,8 @@
     if (saveCauseBtn) {
       const causeTagSet = new Set(a.cause_tags ? a.cause_tags.split("、") : []);
       const responseTagSet = new Set(a.response_tags ? a.response_tags.split("、") : []);
+      renderTemplates("tplCause", TEMPLATES.cause, "dCause");
+      renderTemplates("tplPrevention", TEMPLATES.prevention, "dPrevention");
       renderChips("dCauseTags", ["見守り不足", "知識・技術不足", "ルール不遵守", "情報不足", "環境・設備", "設備・点検不足", "人的問題", "その他"], causeTagSet, true);
       renderChips("dResponseTags", ["様子観察", "湿布", "冷却", "傷の処置", "吐かせる", "吸引", "受診", "その他"], responseTagSet, true);
       document.getElementById("dConference").value = a.conference || "";
