@@ -831,8 +831,16 @@
         const aw = wish[a.id + "|" + dateStr] === kind ? 0 : 1;
         const bw = wish[b.id + "|" + dateStr] === kind ? 0 : 1;
         if (aw !== bw) return aw - bw;
-        if (kind === "夜勤" && nightsCount[a.id] !== nightsCount[b.id]) return nightsCount[a.id] - nightsCount[b.id];
-        return workCount[a.id] - workCount[b.id];
+        // 月末に悲惨にならないよう、勤務ペースの割合で満遍なく
+        function pace(p) {
+          const cap = p.publicHolidays ? dates.length - p.publicHolidays : p.maxPerWeek ? p.maxPerWeek * 4.3 : dates.length * 0.7;
+          return workCount[p.id] / cap;
+        }
+        if (kind === "夜勤") {
+          const na = nightsCount[a.id] / (a.maxNights || 6), nb = nightsCount[b.id] / (b.maxNights || 6);
+          if (Math.abs(na - nb) > 0.01) return na - nb;
+        }
+        return pace(a) - pace(b);
       });
       return sorted[0] || null;
     }
