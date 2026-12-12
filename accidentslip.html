@@ -91,6 +91,24 @@
     if (stampRow) { try { stamps = JSON.parse(stampRow.value); } catch (e) {} }
     const stampHead = stamps.map(function (n) { return "<th>" + escapeHtml(n) + "</th>"; }).join("");
     const stampCells = stamps.map(function () { return "<td></td>"; }).join("");
+    if (a.severity === "ヒヤリハット") {
+      const style = document.createElement("style");
+      style.textContent = "@page { size: A5 portrait; margin: 8mm; } .slip { max-width: 560px; } .slip table { font-size: 12px; } .slip h1 { font-size: 18px; }";
+      document.head.appendChild(style);
+      box.innerHTML = '<div class="slip">'
+        + '<div class="head-row"><div><h1>ヒヤリハット報告書</h1><div class="facility">サナサンテ入谷</div></div>'
+        + '<table class="stamp-table"><tr>' + stampHead + '</tr><tr>' + stampCells + '</tr></table></div>'
+        + "<table>"
+        + '<tr><th>本人氏名</th><td class="name-cell">' + escapeHtml(a.resident_name) + ' 様</td><th>発生日時</th><td>' + jpDateTime(a.occurred_at) + "</td></tr>"
+        + '<tr><th>報告者</th><td>' + escapeHtml(a.created_by_name) + '</td><th>発生場所</th><td>' + escapeHtml(a.place) + (a.floor ? "（" + escapeHtml(a.floor) + (a.room ? " " + escapeHtml(a.room) : "") + "）" : "") + "</td></tr>"
+        + '<tr><th>事象</th><td colspan="3">' + escapeHtml(a.event_type) + " ／ " + escapeHtml(a.care_content) + "</td></tr>"
+        + '<tr><th>状況</th><td colspan="3"><div class="text-box-lg">' + escapeHtml(a.situation) + "</div></td></tr>"
+        + '<tr><th>直後の対応</th><td colspan="3"><div class="text-box">' + escapeHtml(a.immediate_response) + "</div></td></tr>"
+        + '<tr><th>要因・原因</th><td colspan="3">' + escapeHtml(a.cause_tags) + '<div class="text-box">' + escapeHtml(a.cause) + "</div></td></tr>"
+        + '<tr><th>再発防止策</th><td colspan="3"><div class="text-box">' + escapeHtml(a.prevention) + "</div></td></tr>"
+        + "</table></div>";
+      return;
+    }
     box.innerHTML = '<div class="slip">'
       + '<div class="head-row"><div><h1>事故報告書</h1><div class="facility">サナサンテ入谷</div></div>'
       + '<table class="stamp-table"><tr>' + stampHead + '</tr><tr>' + stampCells + '</tr></table></div>'
