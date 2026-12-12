@@ -377,6 +377,18 @@
 <p id="perStatus"></p>
 <h3>有給の付与日数</h3>
 <div id="grantList"></div>
+<h3>シフト自動作成</h3>
+<p class="subtitle">介護職員の人数で計算します（看護は夜勤1枠だけ別枠）。希望休・有給・研修は守ります。事務・ケアマネジャー・リハビリは触りません。</p>
+<label>早番 <input type="number" id="needEarly" value="2" min="0" max="9"></label>
+<label>日勤 <input type="number" id="needDay" value="2" min="0" max="9"></label>
+<label>日曜の日勤 <input type="number" id="needDaySun" value="1" min="0" max="9"></label>
+<label>遅番 <input type="number" id="needLate" value="1" min="0" max="9"></label>
+<button type="button" id="needSaveBtn">必要人数を保存する</button>
+<h4>職員ごとの条件</h4>
+<div id="staffCondList">読み込み中…</div>
+<label>対象期間 <select id="autoPeriod"></select></label>
+<button type="button" id="autoCreateBtn">シフト案を自動作成する</button>
+<p id="autoStatus"></p>
 <h3>シフトCSV取り込み</h3>
 <p class="subtitle">月間シフト表（職員×日付の表）をCSVで取り込みます。Excelで「CSV（カンマ区切り）」として保存したファイルを選んでください。</p>
 <label>対象年月 <input type="month" id="csvMonth"></label>
@@ -708,6 +720,165 @@
     const mm = Number(dateStr.slice(5, 7));
     return mm >= 4 ? y : y - 1;
   }
+  const JOB_TYPES = ["介護", "看護", "事務", "ケアマネジャー", "リハビリ", "その他"];
+  const SHIFT_KINDS = ["早番", "日勤", "遅番", "夜勤"];
+  let autoStaff = [];
+  async function loadAutoSettings() {
+    const { data: settings } = await db.from("app_settings").select("*").eq("key", "shift_needs");
+    if (settings && settings[0]) {
+      try {
+        const n = JSON.parse(settings[0].value);
+        document.getElementById("needEarly").value = n.early;
+        document.getElementById("needDay").value = n.day;
+        document.getElementById("needDaySun").value = n.daySun;
+        document.getElementById("needLate").value = n.late;
+      } catch (e) {}
+    }
+    const { data: profiles } = await db.from("profiles").select("*");
+    const { data: order } = await db.from("staff_order").select("*");
+    const sortOf = {};
+    (order || []).forEach(function (o) { sortOf[o.user_id] = o.sort; });
+    autoStaff = (profiles || []).sort(function (a, b) { return (sortOf[a.id] || 9999) - (sortOf[b.id] || 9999); });
+    document.getElementById("staffCondList").innerHTML = autoStaff.map(function (p) {
+      const kinds = (p.shift_kinds || "").split(",").filter(Boolean);
+      return '<div class="master-row" style="flex-wrap:wrap"><span class="master-name">' + escapeHtml(p.name) + "</span>"
+        + '<select data-cond-job="' + p.id + '">' + JOB_TYPES.map(function (j) { return '<option value="' + j + '"' + (p.job_type === j ? " selected" : "") + ">" + j + "</option>"; }).join("") + "</select>"
+        + SHIFT_KINDS.map(function (k) { return '<label style="display:inline"><input type="checkbox" data-cond-kind="' + p.id + '" value="' + k + '"' + (!kinds.length || kinds.indexOf(k) >= 0 ? " checked" : "") + ">" + k.charAt(0) + "</label>"; }).join("")
+        + '<label style="display:inline">連勤<input type="number" data-cond-streak="' + p.id + '" value="' + (p.max_streak || 5) + '" min="1" max="14" style="width:3.5em"></label>'
+        + '<label style="display:inline">夜勤<input type="number" data-cond-nights="' + p.id + '" value="' + (p.max_nights || 6) + '" min="0" max="20" style="width:3.5em"></label>'
+        + '<button type="button" data-cond-save="' + p.id + '">保存</button></div>';
+    }).join("");
+    document.querySelectorAll("[data-cond-save]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = btn.dataset.condSave;
+        const job = document.querySelector('[data-cond-job="' + id + '"]').value;
+        const kinds = Array.from(document.querySelectorAll('[data-cond-kind="' + id + '"]:checked')).map(function (c) { return c.value; });
+        const streak = Number(document.querySelector('[data-cond-streak="' + id + '"]').value) || 5;
+        const nights = Number(document.querySelector('[data-cond-nights="' + id + '"]').value) || 0;
+        const { error } = await db.from("profiles").update({ job_type: job, shift_kinds: kinds.length === SHIFT_KINDS.length ? "" : kinds.join(","), max_streak: streak, max_nights: nights }).eq("id", id);
+        document.getElementById("autoStatus").textContent = error ? "保存エラー：" + error.message : "条件を保存しました。";
+        if (!error) loadAutoSettings();
+      });
+    });
+    const { data: periods } = await db.from("shift_periods").select("*").order("start_date");
+    document.getElementById("autoPeriod").innerHTML = (periods || []).map(function (p) {
+      return '<option value="' + p.id + '">' + escapeHtml(p.name) + "</option>";
+    }).join("");
+    autoPeriods = periods || [];
+  }
+  let autoPeriods = [];
+  document.getElementById("needSaveBtn").addEventListener("click", async function () {
+    const value = JSON.stringify({
+      early: Number(document.getElementById("needEarly").value) || 0,
+      day: Number(document.getElementById("needDay").value) || 0,
+      daySun: Number(document.getElementById("needDaySun").value) || 0,
+      late: Number(document.getElementById("needLate").value) || 0
+    });
+    const { error } = await db.from("app_settings").upsert({ key: "shift_needs", value: value });
+    document.getElementById("autoStatus").textContent = error ? "保存エラー：" + error.message : "必要人数を保存しました。";
+  });
+  document.getElementById("autoCreateBtn").addEventListener("click", async function () {
+    const status = document.getElementById("autoStatus");
+    const period = autoPeriods.find(function (p) { return String(p.id) === document.getElementById("autoPeriod").value; });
+    if (!period) { status.textContent = "対象期間がありません。"; return; }
+    if (!confirm(period.name + " のシフト案を自動作成しますか？\n希望休・有給・研修以外の入力は上書きされます。")) return;
+    const needs = {
+      early: Number(document.getElementById("needEarly").value) || 0,
+      day: Number(document.getElementById("needDay").value) || 0,
+      daySun: Number(document.getElementById("needDaySun").value) || 0,
+      late: Number(document.getElementById("needLate").value) || 0
+    };
+    const dates = [];
+    for (let d = new Date(period.start_date + "T00:00:00"); ; d.setDate(d.getDate() + 1)) {
+      const ds = localDateStr(d);
+      dates.push(ds);
+      if (ds >= period.end_date) break;
+    }
+    const { data: existing } = await db.from("shift_requests").select("*").gte("request_date", period.start_date).lte("request_date", period.end_date);
+    const OFF_KINDS = ["希望休", "有給", "リフレッシュ休暇", "冬休み", "研修"];
+    const locked = {}, wish = {};
+    (existing || []).forEach(function (r) {
+      if (OFF_KINDS.indexOf(r.kind) >= 0) locked[r.user_id + "|" + r.request_date] = r.kind;
+      else wish[r.user_id + "|" + r.request_date] = r.kind;
+    });
+    const staff = autoStaff.filter(function (p) { return p.job_type === "介護" || p.job_type === "看護"; });
+    const assigned = {};
+    const nightsCount = {}, workCount = {};
+    staff.forEach(function (p) { nightsCount[p.id] = 0; workCount[p.id] = 0; });
+    function canWork(p, dateStr, kind) {
+      if (locked[p.id + "|" + dateStr]) return false;
+      if (assigned[p.id + "|" + dateStr]) return false;
+      const kinds = (p.shift_kinds || "").split(",").filter(Boolean);
+      if (kinds.length && kinds.indexOf(kind) < 0) return false;
+      const idx = dates.indexOf(dateStr);
+      if (idx > 0 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤") return false;
+      let streak = 0;
+      for (let i = idx - 1; i >= 0; i--) {
+        const a = assigned[p.id + "|" + dates[i]];
+        if (a && a !== "明け") streak++;
+        else break;
+      }
+      if (streak >= (p.max_streak || 5)) return false;
+      if (kind === "夜勤" && nightsCount[p.id] >= (p.max_nights || 6)) return false;
+      return true;
+    }
+    function pick(candidates, dateStr, kind) {
+      const sorted = candidates.filter(function (p) { return canWork(p, dateStr, kind); }).sort(function (a, b) {
+        const aw = wish[a.id + "|" + dateStr] === kind ? 0 : 1;
+        const bw = wish[b.id + "|" + dateStr] === kind ? 0 : 1;
+        if (aw !== bw) return aw - bw;
+        if (kind === "夜勤" && nightsCount[a.id] !== nightsCount[b.id]) return nightsCount[a.id] - nightsCount[b.id];
+        return workCount[a.id] - workCount[b.id];
+      });
+      return sorted[0] || null;
+    }
+    const shortages = [];
+    dates.forEach(function (dateStr) {
+      const dow = new Date(dateStr + "T00:00:00").getDay();
+      const care = staff.filter(function (p) { return p.job_type === "介護"; });
+      const nurses = staff.filter(function (p) { return p.job_type === "看護"; });
+      // 夜勤：介護1＋看護1（看護が無理なら介護2）
+      let nightCare = pick(care, dateStr, "夜勤");
+      if (nightCare) { assigned[nightCare.id + "|" + dateStr] = "夜勤"; nightsCount[nightCare.id]++; workCount[nightCare.id]++; }
+      let nightNurse = pick(nurses, dateStr, "夜勤");
+      if (nightNurse) { assigned[nightNurse.id + "|" + dateStr] = "夜勤"; nightsCount[nightNurse.id]++; workCount[nightNurse.id]++; }
+      else {
+        const second = pick(care, dateStr, "夜勤");
+        if (second) { assigned[second.id + "|" + dateStr] = "夜勤"; nightsCount[second.id]++; workCount[second.id]++; }
+        else shortages.push(dateStr + " 夜勤");
+      }
+      if (!nightCare) shortages.push(dateStr + " 夜勤（介護）");
+      const plan = [["早番", needs.early], ["遅番", needs.late], ["日勤", dow === 0 ? needs.daySun : needs.day]];
+      plan.forEach(function (pair) {
+        for (let i = 0; i < pair[1]; i++) {
+          const p = pick(care, dateStr, pair[0]);
+          if (p) { assigned[p.id + "|" + dateStr] = pair[0]; workCount[p.id]++; }
+          else shortages.push(dateStr + " " + pair[0]);
+        }
+      });
+      // 明け
+      staff.forEach(function (p) {
+        const idx = dates.indexOf(dateStr);
+        if (assigned[p.id + "|" + dateStr] === "夜勤" && idx + 1 < dates.length && !locked[p.id + "|" + dates[idx + 1]]) {
+          assigned[p.id + "|" + dates[idx + 1]] = "明け";
+        }
+      });
+    });
+    // 既存の上書き対象を削除（希望休などは残す、介護・看護のみ）
+    const staffIds = staff.map(function (p) { return p.id; });
+    const deletable = (existing || []).filter(function (r) { return staffIds.indexOf(r.user_id) >= 0 && OFF_KINDS.indexOf(r.kind) < 0; });
+    for (const r of deletable) await db.from("shift_requests").delete().eq("id", r.id);
+    const inserts = Object.keys(assigned).map(function (key) {
+      const parts = key.split("|");
+      const p = staff.find(function (x) { return x.id === parts[0]; });
+      return { user_id: parts[0], user_name: p.name, request_date: parts[1], kind: assigned[key], status: "承認", note: assigned[key] === "明け" ? "夜勤の翌日（自動）" : "" };
+    });
+    for (let i = 0; i < inserts.length; i += 100) {
+      const { error } = await db.from("shift_requests").insert(inserts.slice(i, i + 100));
+      if (error) { status.textContent = "作成エラー：" + error.message; return; }
+    }
+    status.textContent = "作成完了：" + inserts.length + "件" + (shortages.length ? "／不足 " + shortages.length + "件（" + shortages.slice(0, 10).join("、") + (shortages.length > 10 ? "…" : "") + "）" : "／不足なし");
+  });
   let csvParsedRows = [];
   const CSV_KIND_MAP = { "早": "早番", "日": "日勤", "遅": "遅番", "夜": "夜勤", "明": "明け", "研": "研修", "休": "希望休", "有": "有給", "リ": "リフレッシュ休暇", "冬": "冬休み", "公": "希望休" };
   function parseCsvText(text) {
@@ -817,6 +988,7 @@
     document.getElementById("csvImportBtn").style.display = "none";
   });
   async function loadShiftMaster() {
+    loadAutoSettings();
     const { data: pers } = await db.from("shift_periods").select("*").order("start_date", { ascending: true });
     document.getElementById("periodList").innerHTML = (pers || []).map(function (p) {
       return '<div class="master-row"><span>' + escapeHtml(p.name) + "（" + escapeHtml(p.start_date) + "〜" + escapeHtml(p.end_date) + "）／ 締切 " + escapeHtml(p.deadline_date) + '</span> <button type="button" data-delper="' + p.id + '">削除</button></div>';
