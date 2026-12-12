@@ -151,9 +151,9 @@
 </div>
 
 <div class="card">
-  <button type="button" id="editToggleBtn">編集モード：OFF（タップで選択）</button>
+  <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
-  <p class="subtitle">コードを選んでマスをタップ。編集モードONではドラッグで塗れます（画面スクロールは止まります）。</p>
+  <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
 </div>
 
@@ -421,7 +421,7 @@
           strokeChanges = {};
           paintCell(td);
           if (td.releasePointerCapture && e.pointerId != null) { try { td.releasePointerCapture(e.pointerId); } catch (err) {} }
-        } else { strokeChanges = {}; paintCell(td); finishStroke(); }
+        }
       });
     });
     const d = new Date(currentDate() + "T00:00:00");
@@ -558,7 +558,7 @@
   });
   document.getElementById("editToggleBtn").addEventListener("click", function () {
     editMode = !editMode;
-    document.getElementById("editToggleBtn").textContent = editMode ? "編集モード：ON（ドラッグで塗る）" : "編集モード：OFF（タップで選択）";
+    document.getElementById("editToggleBtn").textContent = editMode ? "編集モード：ON（タップ／ドラッグで塗る）" : "編集モード：OFF（閲覧のみ）";
     document.getElementById("gridWrap").classList.toggle("ws-editing", editMode);
   });
   document.getElementById("dateInput").addEventListener("change", loadAll);
