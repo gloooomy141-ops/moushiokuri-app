@@ -389,6 +389,8 @@
 <label>対象期間 <select id="autoPeriod"></select></label>
 <button type="button" id="autoCreateBtn">シフト案を自動作成する</button>
 <p id="autoStatus"></p>
+<div id="autoPreview" style="overflow-x:auto"></div>
+<button type="button" id="autoApplyBtn" style="display:none">この案で確定する</button>
 <h3>シフトCSV取り込み</h3>
 <p class="subtitle">月間シフト表（職員×日付の表）をCSVで取り込みます。Excelで「CSV（カンマ区切り）」として保存したファイルを選んでください。</p>
 <label>対象年月 <input type="month" id="csvMonth"></label>
@@ -781,7 +783,7 @@
     const status = document.getElementById("autoStatus");
     const period = autoPeriods.find(function (p) { return String(p.id) === document.getElementById("autoPeriod").value; });
     if (!period) { status.textContent = "対象期間がありません。"; return; }
-    if (!confirm(period.name + " のシフト案を自動作成しますか？\n希望休・有給・研修以外の入力は上書きされます。")) return;
+    // プレビュー生成（確定は別ボタン）
     const needs = {
       early: Number(document.getElementById("needEarly").value) || 0,
       day: Number(document.getElementById("needDay").value) || 0,
@@ -864,9 +866,35 @@
         }
       });
     });
-    // 既存の上書き対象を削除（希望休などは残す、介護・看護のみ）
+    autoPending = { period: period, staff: staff, assigned: assigned, locked: locked, existing: existing || [], offKinds: OFF_KINDS };
+    const KIND_CHAR = { "早番": "早", "日勤": "日", "遅番": "遅", "夜勤": "夜", "明け": "明", "希望休": "休", "有給": "有", "リフレッシュ休暇": "リ", "冬休み": "冬", "研修": "研" };
+    let html = '<table style="border-collapse:collapse;font-size:11px"><tr><th style="border:1px solid #ccc;padding:2px;position:sticky;left:0;background:#fff">職員</th>'
+      + dates.map(function (ds) {
+          const d = new Date(ds + "T00:00:00");
+          const color = d.getDay() === 0 ? "#dc2626" : d.getDay() === 6 ? "#2563eb" : "#111";
+          return '<th style="border:1px solid #ccc;padding:2px;color:' + color + '">' + d.getDate() + "</th>";
+        }).join("") + "</tr>";
+    autoStaff.forEach(function (p) {
+      html += '<tr><th style="border:1px solid #ccc;padding:2px;white-space:nowrap;position:sticky;left:0;background:#fff;text-align:left">' + escapeHtml(p.surname || p.name) + "</th>"
+        + dates.map(function (ds) {
+            const kind = assigned[p.id + "|" + ds] || locked[p.id + "|" + ds] || "";
+            const bg = kind === "夜勤" ? "#bfdbfe" : kind === "明け" ? "#e5e7eb" : OFF_KINDS.indexOf(kind) >= 0 ? "#ffedd5" : kind ? "#dcfce7" : "#fff";
+            return '<td style="border:1px solid #ccc;padding:2px;text-align:center;background:' + bg + '">' + (KIND_CHAR[kind] || "") + "</td>";
+          }).join("") + "</tr>";
+    });
+    html += "</table>";
+    document.getElementById("autoPreview").innerHTML = html;
+    document.getElementById("autoApplyBtn").style.display = "block";
+    status.textContent = "案を作成：" + Object.keys(assigned).length + "件" + (shortages.length ? "／不足 " + shortages.length + "件（" + shortages.slice(0, 10).join("、") + (shortages.length > 10 ? "…" : "") + "）" : "／不足なし") + "。よければ「この案で確定する」を押してください。";
+  });
+  let autoPending = null;
+  document.getElementById("autoApplyBtn").addEventListener("click", async function () {
+    const status = document.getElementById("autoStatus");
+    if (!autoPending) return;
+    if (!confirm(autoPending.period.name + " のシフトをこの案で確定しますか？\n希望休・有給・研修以外の入力は上書きされます。")) return;
+    const staff = autoPending.staff, assigned = autoPending.assigned;
     const staffIds = staff.map(function (p) { return p.id; });
-    const deletable = (existing || []).filter(function (r) { return staffIds.indexOf(r.user_id) >= 0 && OFF_KINDS.indexOf(r.kind) < 0; });
+    const deletable = autoPending.existing.filter(function (r) { return staffIds.indexOf(r.user_id) >= 0 && autoPending.offKinds.indexOf(r.kind) < 0; });
     for (const r of deletable) await db.from("shift_requests").delete().eq("id", r.id);
     const inserts = Object.keys(assigned).map(function (key) {
       const parts = key.split("|");
@@ -875,9 +903,11 @@
     });
     for (let i = 0; i < inserts.length; i += 100) {
       const { error } = await db.from("shift_requests").insert(inserts.slice(i, i + 100));
-      if (error) { status.textContent = "作成エラー：" + error.message; return; }
+      if (error) { status.textContent = "確定エラー：" + error.message; return; }
     }
-    status.textContent = "作成完了：" + inserts.length + "件" + (shortages.length ? "／不足 " + shortages.length + "件（" + shortages.slice(0, 10).join("、") + (shortages.length > 10 ? "…" : "") + "）" : "／不足なし");
+    status.textContent = "確定しました：" + inserts.length + "件。シフト画面で確認できます。";
+    document.getElementById("autoApplyBtn").style.display = "none";
+    autoPending = null;
   });
   let csvParsedRows = [];
   const CSV_KIND_MAP = { "早": "早番", "日": "日勤", "遅": "遅番", "夜": "夜勤", "明": "明け", "研": "研修", "休": "希望休", "有": "有給", "リ": "リフレッシュ休暇", "冬": "冬休み", "公": "希望休" };
