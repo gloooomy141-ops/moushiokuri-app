@@ -354,6 +354,11 @@
 <label>選択肢名 <input type="text" id="accOptName" placeholder="例：転倒"></label>
 <button type="button" id="accOptAddBtn">選択肢を追加する</button>
 <div id="accOptList">読み込み中…</div>
+<h3>事故報告書の印鑑欄</h3>
+<p class="subtitle">印刷する事故報告書の決裁欄です。増減・並び替えができます。</p>
+<label>印鑑の役職名 <input type="text" id="stampName" placeholder="例：施設長"></label>
+<button type="button" id="stampAddBtn">印鑑欄を追加する</button>
+<div id="stampList">読み込み中…</div>
 <h3>ゴミ箱（30日保管・管理者のみ復元可）</h3>
 <div id="accTrashList">読み込み中…</div>
 <h3>操作履歴（最新100件）</h3>
@@ -901,7 +906,40 @@
   });
   const ACC_KIND_LABELS = { place: "発生場所", care: "介助内容", event: "事象の分類", injury: "お怪我・状態" };
   let accOptions = [];
+  let stampList = [];
+  async function loadStamps() {
+    const { data } = await db.from("app_settings").select("value").eq("key", "accident_stamps").single();
+    try { stampList = data ? JSON.parse(data.value) : ["理事長", "副施設長", "事務局長", "所長", "担当", "受付"]; } catch (e) { stampList = ["理事長", "副施設長", "事務局長", "所長", "担当", "受付"]; }
+    renderStamps();
+  }
+  function renderStamps() {
+    document.getElementById("stampList").innerHTML = stampList.length ? stampList.map(function (name, i) {
+      return '<div class="master-row"><span class="master-name">' + escapeHtml(name) + "</span>"
+        + '<span><button type="button" data-stamp-up="' + i + '">▲</button><button type="button" data-stamp-down="' + i + '">▼</button><button type="button" data-stamp-del="' + i + '">削除</button></span></div>';
+    }).join("") : '<p class="subtitle">印鑑欄がありません。</p>';
+    document.querySelectorAll("[data-stamp-del]").forEach(function (b) {
+      b.addEventListener("click", async function () { stampList.splice(Number(b.dataset.stampDel), 1); await saveStamps(); });
+    });
+    document.querySelectorAll("[data-stamp-up]").forEach(function (b) {
+      b.addEventListener("click", async function () { const i = Number(b.dataset.stampUp); if (i > 0) { const t = stampList[i - 1]; stampList[i - 1] = stampList[i]; stampList[i] = t; await saveStamps(); } });
+    });
+    document.querySelectorAll("[data-stamp-down]").forEach(function (b) {
+      b.addEventListener("click", async function () { const i = Number(b.dataset.stampDown); if (i < stampList.length - 1) { const t = stampList[i + 1]; stampList[i + 1] = stampList[i]; stampList[i] = t; await saveStamps(); } });
+    });
+  }
+  async function saveStamps() {
+    await db.from("app_settings").upsert({ key: "accident_stamps", value: JSON.stringify(stampList), updated_at: new Date().toISOString() });
+    renderStamps();
+  }
+  document.getElementById("stampAddBtn").addEventListener("click", async function () {
+    const name = document.getElementById("stampName").value.trim();
+    if (!name) return;
+    stampList.push(name);
+    document.getElementById("stampName").value = "";
+    await saveStamps();
+  });
   async function loadAccidentMaster() {
+    loadStamps();
     const { data } = await db.from("accident_options").select("*").order("kind", { ascending: true }).order("sort", { ascending: true });
     accOptions = data || [];
     renderAccOptions();

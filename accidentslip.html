@@ -86,9 +86,14 @@
       resident = data;
     }
     const r = resident || {};
+    let stamps = ["理事長", "副施設長", "事務局長", "所長", "担当", "受付"];
+    const { data: stampRow } = await db.from("app_settings").select("value").eq("key", "accident_stamps").single();
+    if (stampRow) { try { stamps = JSON.parse(stampRow.value); } catch (e) {} }
+    const stampHead = stamps.map(function (n) { return "<th>" + escapeHtml(n) + "</th>"; }).join("");
+    const stampCells = stamps.map(function () { return "<td></td>"; }).join("");
     box.innerHTML = '<div class="slip">'
       + '<div class="head-row"><div><h1>事故報告書</h1><div class="facility">サナサンテ入谷</div></div>'
-      + '<table class="stamp-table"><tr><th>理事長</th><th>副施設長</th><th>事務局長</th><th>所長</th><th>担当</th><th>受付</th></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></table></div>'
+      + '<table class="stamp-table"><tr>' + stampHead + '</tr><tr>' + stampCells + '</tr></table></div>'
       + "<table>"
       + '<tr><th>本人氏名</th><td class="name-cell">' + escapeHtml(a.resident_name) + ' 様</td><td>' + escapeHtml(r.gender || "") + "</td><td>" + ageOf(r.birth_date, a.occurred_at) + "</td><td>区分：" + escapeHtml(r.care_level || "") + "</td>"
       + '<th>移動</th><td>' + checks(["独歩", "歩行器", "杖歩行", "車椅子", "その他"], r.mobility || a.care_content, { "歩行器": "歩行器移動", "車椅子": "車椅子移動" }) + "</td></tr>"
