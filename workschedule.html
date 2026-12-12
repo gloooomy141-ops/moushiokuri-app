@@ -117,6 +117,7 @@
   .ws-table .ws-hour { background: #e8e4da; }
   .ws-table .ws-cell { cursor: pointer; user-select: none; }
   .ws-table .ws-off .ws-staff { color: #999999; }
+  .ws-table .ws-sub { font-size: 9px; height: 14px; white-space: nowrap; overflow: visible; text-align: left; color: #075985; }
   .ws-kind { display: inline-block; margin-left: 4px; background: #14532d; color: #ffffff; border-radius: 4px; padding: 0 4px; font-size: 11px; }
   #gridWrap.ws-editing .ws-cell { touch-action: none; }
   @page { size: A3 landscape; margin: 8mm; }
@@ -444,12 +445,23 @@
     }
     head += "</tr>";
     const rows = rowsData.map(function (p) {
-      let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
+      let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff" rowspan="2">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
       for (let s = 0; s < n; s++) {
         const ch = cellMap[p.id + "|" + s] || "";
         const rn = cellResidents[p.id + "|" + s] || "";
-        const label = ch === "浴" && rn ? rn.replace(/^ダミー/, "").charAt(0) : ch;
-        row += '<td class="ws-cell" data-user="' + p.id + '" data-slot="' + s + '" title="' + escapeHtml(rn) + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(label) + "</td>";
+        row += '<td class="ws-cell" data-user="' + p.id + '" data-slot="' + s + '" title="' + escapeHtml(rn) + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
+      }
+      row += "</tr><tr>";
+      for (let s = 0; s < n; s++) {
+        const rn = cellResidents[p.id + "|" + s] || "";
+        const prevRn = s > 0 ? (cellResidents[p.id + "|" + (s - 1)] || "") : "";
+        let sub = "";
+        if (rn && rn !== prevRn) {
+          const res = residents.find(function (x) { return x.name === rn; });
+          const floor = res ? Math.floor((parseInt(res.room, 10) || 0) / 100) : "";
+          sub = rn.replace(/^ダミー/, "") + (floor ? "・" + floor + "階風呂" : "");
+        }
+        row += '<td class="ws-sub" style="background:' + (rn ? "#e0f2fe" : "#ffffff") + '">' + escapeHtml(sub) + "</td>";
       }
       return row + "</tr>";
     }).join("");
@@ -503,7 +515,6 @@
     if (currentTab === "staff" && selectedCode === "浴") {
       const sel = document.getElementById("bathResident");
       const r = sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
-      label = r ? r.name.replace(/^ダミー/, "").charAt(0) : "浴";
       td.title = r ? r.name : "";
     }
     td.textContent = label;
