@@ -920,7 +920,7 @@
     };
     // 匿名ダミー構成（実名は使わない）
     const staff = [];
-    for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i, job: "介護", kinds: [], maxStreak: 5, maxNights: 6 });
+    for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i + "（公休10）", job: "介護", kinds: [], maxStreak: 5, maxNights: 6, publicHolidays: 10 });
     staff.push({ id: "cn", name: "夜勤専従介護", job: "介護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12 });
     staff.push({ id: "pe", name: "早番パート", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0 });
     staff.push({ id: "d1", name: "早番派遣", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0 });
@@ -943,6 +943,8 @@
       dates.push(ds);
       if (ds >= endStr) break;
     }
+    // 夜勤専従介護は31日ある月は10回まで
+    staff.forEach(function (p) { if (p.id === "cn") p.maxNights = dates.length >= 31 ? 10 : 9; });
     const assigned = {}, nightsCount = {}, workCount = {};
     staff.forEach(function (p) { nightsCount[p.id] = 0; workCount[p.id] = 0; });
     function weekKey(ds) {
@@ -967,6 +969,7 @@
       }
       if (streak >= p.maxStreak) return false;
       if (kind === "夜勤" && nightsCount[p.id] >= p.maxNights) return false;
+      if (p.publicHolidays && workCount[p.id] >= dates.length - p.publicHolidays) return false;
       if (p.maxPerWeek) {
         const wk = weekKey(dateStr);
         let count = 0;
