@@ -151,13 +151,17 @@
 </div>
 
 <div class="card">
-  <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
+  <div class="mode-tabs">
+  <button type="button" id="tabStaff" class="active">職員分担</button>
+  <button type="button" id="tabBath">入居者入浴</button>
+</div>
+<button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
 </div>
 
-<div class="card">
+<div class="card" id="breakCard">
   <h3>休憩を入れる</h3>
   <label>職員 <select id="breakStaff"></select></label>
   <button type="button" id="break60Btn">12:00から60分</button>
@@ -180,6 +184,7 @@
 <nav class="app-nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+
 
   const SUPABASE_URL = "https://ujusnnxdtjfzdrbfnlbe.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_CvtgujkVFgaA0S--Ma_Cng_p68a4vBv";
@@ -356,15 +361,20 @@
     updateDmBadge();
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }  let codes = [];
+  let bathCodes = [];
   let roster = [];
+  let residents = [];
   let cells = {}; // userId|slot -> code_char
+  let bathCells = {}; // residentId|slot -> code_char
   let details = {}; // userId -> content
+  let bathDetails = {}; // residentId -> content
   let shiftKinds = {}; // userId -> kind
   let startMin = 420, endMin = 1140;
   let selectedCode = "";
   let editMode = false;
   let painting = false;
-  let strokeChanges = {}; // userId|slot -> code_char ("" = erase)
+  let strokeChanges = {};
+  let currentTab = "staff";
   const OFF_KINDS = ["希望休", "有給", "リフレッシュ休暇", "冬休み", "明け"];
   const KIND_SHORT = { "早番": "早", "日勤": "日", "遅番": "遅", "夜勤": "夜", "明け": "明", "研修": "研", "希望休": "休", "有給": "有", "リフレッシュ休暇": "リ", "冬休み": "冬" };
 
@@ -373,8 +383,10 @@
     const m = startMin + slot * 15;
     return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
   }
+  function activeCodes() { return currentTab === "bath" ? bathCodes : codes; }
+  function activeCells() { return currentTab === "bath" ? bathCells : cells; }
   function codeColor(ch) {
-    const c = codes.find(function (x) { return x.code === ch; });
+    const c = activeCodes().find(function (x) { return x.code === ch; }) || codes.find(function (x) { return x.code === ch; }) || bathCodes.find(function (x) { return x.code === ch; });
     return c ? c.color : "#ffffff";
   }
   function currentDate() { return document.getElementById("dateInput").value; }
@@ -388,26 +400,37 @@
   }
   function renderPalette() {
     const el = document.getElementById("palette");
-    el.innerHTML = codes.map(function (c) {
+    el.innerHTML = activeCodes().map(function (c) {
       return '<button type="button" class="chip' + (selectedCode === c.code ? " active" : "") + '" data-code="' + escapeHtml(c.code) + '" style="background:' + escapeHtml(c.color) + '">' + escapeHtml(c.code) + " " + escapeHtml(c.name) + "</button>";
     }).join("") + '<button type="button" class="chip' + (selectedCode === "" ? " active" : "") + '" data-code="">消しゴム</button>';
     el.querySelectorAll("[data-code]").forEach(function (b) {
       b.addEventListener("click", function () { selectedCode = b.dataset.code; renderPalette(); });
     });
   }
+  function activeRows() {
+    if (currentTab === "bath") {
+      return residents.map(function (r) {
+        return { id: String(r.id), name: r.name, display: r.room + " " + r.name, badge: r.care_level || "", off: false };
+      });
+    }
+    return roster.map(function (p) {
+      const kind = shiftKinds[p.id] || "";
+      return { id: p.id, name: p.name, display: p.display, badge: kind ? (KIND_SHORT[kind] || kind) : "", off: OFF_KINDS.indexOf(kind) >= 0 };
+    });
+  }
   function renderGrid() {
     const n = slotCount();
-    let head = '<tr><th class="ws-staff">職員</th>';
+    const rowsData = activeRows();
+    const cellMap = activeCells();
+    let head = '<tr><th class="ws-staff">' + (currentTab === "bath" ? "入居者" : "職員") + "</th>";
     for (let s = 0; s < n; s++) {
       if (s % 4 === 0) head += '<th class="ws-hour" colspan="4">' + slotTime(s).slice(0, 2) + ":00</th>";
     }
     head += "</tr>";
-    const rows = roster.map(function (p) {
-      const kind = shiftKinds[p.id] || "";
-      const off = OFF_KINDS.indexOf(kind) >= 0;
-      let row = '<tr' + (off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (kind ? '<span class="ws-kind">' + escapeHtml(KIND_SHORT[kind] || kind) + "</span>" : "") + "</th>";
+    const rows = rowsData.map(function (p) {
+      let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
       for (let s = 0; s < n; s++) {
-        const ch = cells[p.id + "|" + s] || "";
+        const ch = cellMap[p.id + "|" + s] || "";
         row += '<td class="ws-cell" data-user="' + p.id + '" data-slot="' + s + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
       }
       return row + "</tr>";
@@ -426,7 +449,7 @@
     });
     const d = new Date(currentDate() + "T00:00:00");
     const youbi = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
-    document.getElementById("dayInfo").textContent = currentDate() + "（" + youbi + "） " + slotTime(0) + "〜" + slotTime(n) + " ／ 職員 " + roster.length + "名";
+    document.getElementById("dayInfo").textContent = currentDate() + "（" + youbi + "） " + slotTime(0) + "〜" + slotTime(n) + " ／ " + (currentTab === "bath" ? "入居者 " + residents.length + "名" : "職員 " + roster.length + "名");
   }
   function paintCell(td) {
     const key = td.dataset.user + "|" + td.dataset.slot;
@@ -438,23 +461,35 @@
     const keys = Object.keys(strokeChanges);
     if (!keys.length) return;
     const date = currentDate();
+    const isBath = currentTab === "bath";
+    const table = isBath ? "ws_bath_cells" : "ws_cells";
+    const idCol = isBath ? "resident_id" : "user_id";
+    const nameCol = isBath ? "resident_name" : "user_name";
+    const rowsData = activeRows();
     const upserts = [], deletes = [];
     let minSlot = 999, maxSlot = -1, who = "";
     keys.forEach(function (k) {
       const parts = k.split("|");
       const uid = parts[0], slot = Number(parts[1]);
-      const person = roster.find(function (p) { return p.id === uid; });
+      const person = rowsData.find(function (p) { return String(p.id) === String(uid); });
       who = person ? person.name : "";
       minSlot = Math.min(minSlot, slot); maxSlot = Math.max(maxSlot, slot);
-      if (strokeChanges[k]) upserts.push({ work_date: date, user_id: uid, user_name: who, slot: slot, code_char: strokeChanges[k] });
-      else deletes.push({ uid: uid, slot: slot });
-      if (strokeChanges[k]) cells[k] = strokeChanges[k]; else delete cells[k];
+      if (strokeChanges[k]) {
+        const row = { work_date: date, slot: slot, code_char: strokeChanges[k] };
+        row[idCol] = isBath ? Number(uid) : uid;
+        row[nameCol] = who;
+        upserts.push(row);
+        activeCells()[k] = strokeChanges[k];
+      } else {
+        deletes.push({ uid: uid, slot: slot });
+        delete activeCells()[k];
+      }
     });
-    if (upserts.length) await db.from("ws_cells").upsert(upserts, { onConflict: "work_date,user_id,slot" });
+    if (upserts.length) await db.from(table).upsert(upserts, { onConflict: "work_date," + idCol + ",slot" });
     for (const d of deletes) {
-      await db.from("ws_cells").delete().eq("work_date", date).eq("user_id", d.uid).eq("slot", d.slot);
+      await db.from(table).delete().eq("work_date", date).eq(idCol, isBath ? Number(d.uid) : d.uid).eq("slot", d.slot);
     }
-    await logAction("分担変更", who + " " + slotTime(minSlot) + "〜" + slotTime(maxSlot + 1) + " → " + (selectedCode || "消去"));
+    await logAction(isBath ? "入浴変更" : "分担変更", who + " " + slotTime(minSlot) + "〜" + slotTime(maxSlot + 1) + " → " + (selectedCode || "消去"));
     strokeChanges = {};
     loadLogs();
   }
@@ -465,16 +500,24 @@
   });
   document.addEventListener("pointerup", function () { if (painting) { painting = false; finishStroke(); } });
   function renderDetails() {
-    document.getElementById("detailBox").innerHTML = roster.map(function (p) {
-      return '<label>' + escapeHtml(p.display) + ' <input type="text" data-detail="' + p.id + '" value="' + escapeHtml(details[p.id] || "") + '" placeholder="詳細（例：○○さんの入浴介助）"></label>';
+    const isBath = currentTab === "bath";
+    const rowsData = activeRows();
+    const detailMap = isBath ? bathDetails : details;
+    document.getElementById("detailBox").innerHTML = rowsData.map(function (p) {
+      return '<label>' + escapeHtml(p.display) + ' <input type="text" data-detail="' + p.id + '" value="' + escapeHtml(detailMap[p.id] || "") + '" placeholder="詳細"></label>';
     }).join("");
     document.querySelectorAll("[data-detail]").forEach(function (input) {
       input.addEventListener("change", async function () {
         const uid = input.dataset.detail;
-        const person = roster.find(function (p) { return p.id === uid; });
-        await db.from("ws_details").upsert({ work_date: currentDate(), user_id: uid, user_name: person ? person.name : "", content: input.value.trim() }, { onConflict: "work_date,user_id" });
-        details[uid] = input.value.trim();
-        await logAction("詳細行変更", (person ? person.name : "") + "：" + input.value.trim());
+        const person = rowsData.find(function (p) { return String(p.id) === String(uid); });
+        if (isBath) {
+          await db.from("ws_bath_details").upsert({ work_date: currentDate(), resident_id: Number(uid), resident_name: person ? person.name : "", content: input.value.trim() }, { onConflict: "work_date,resident_id" });
+          bathDetails[uid] = input.value.trim();
+        } else {
+          await db.from("ws_details").upsert({ work_date: currentDate(), user_id: uid, user_name: person ? person.name : "", content: input.value.trim() }, { onConflict: "work_date,user_id" });
+          details[uid] = input.value.trim();
+        }
+        await logAction(isBath ? "入浴詳細変更" : "詳細行変更", (person ? person.name : "") + "：" + input.value.trim());
         loadLogs();
       });
     });
@@ -489,8 +532,9 @@
     try {
     const date = currentDate();
     const { data: codeData } = await db.from("ws_codes").select("*").eq("active", true).order("sort", { ascending: true });
-    codes = codeData || [];
-    if (!selectedCode && codes.length) selectedCode = codes[0].code;
+    codes = (codeData || []).filter(function (c) { return c.kind !== "bath"; });
+    bathCodes = (codeData || []).filter(function (c) { return c.kind === "bath"; });
+    if (!selectedCode && activeCodes().length) selectedCode = activeCodes()[0].code;
     const { data: profiles } = await db.from("profiles").select("id, name, surname");
     const { data: orderRows } = await db.from("staff_order").select("user_id, sort");
     const sortMap = {};
@@ -500,12 +544,20 @@
     roster = (profiles || []).map(function (p) {
       return { id: p.id, name: p.name, display: p.surname && surnameCount[p.surname] === 1 ? p.surname : p.name, sort: sortMap[p.id] != null ? sortMap[p.id] : 9999 };
     }).sort(function (a, b) { return a.sort - b.sort; });
+    const { data: residentData } = await db.from("residents").select("id, name, room, care_level").eq("active", true);
+    residents = (residentData || []).sort(function (a, b) { return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0); });
     const { data: cellData } = await db.from("ws_cells").select("*").eq("work_date", date);
     cells = {};
     (cellData || []).forEach(function (c) { cells[c.user_id + "|" + c.slot] = c.code_char; });
+    const { data: bathCellData } = await db.from("ws_bath_cells").select("*").eq("work_date", date);
+    bathCells = {};
+    (bathCellData || []).forEach(function (c) { bathCells[c.resident_id + "|" + c.slot] = c.code_char; });
     const { data: detailData } = await db.from("ws_details").select("*").eq("work_date", date);
     details = {};
     (detailData || []).forEach(function (d) { details[d.user_id] = d.content; });
+    const { data: bathDetailData } = await db.from("ws_bath_details").select("*").eq("work_date", date);
+    bathDetails = {};
+    (bathDetailData || []).forEach(function (d) { bathDetails[d.resident_id] = d.content; });
     const { data: kindData } = await db.from("shift_requests").select("user_id, kind").eq("request_date", date);
     shiftKinds = {};
     (kindData || []).forEach(function (r) { shiftKinds[r.user_id] = r.kind; });
@@ -520,6 +572,18 @@
       document.getElementById("gridBox").textContent = "読み込みエラー：" + (e && e.message ? e.message : e);
     }
   }
+  function setTab(tab) {
+    currentTab = tab;
+    document.getElementById("tabStaff").classList.toggle("active", tab === "staff");
+    document.getElementById("tabBath").classList.toggle("active", tab === "bath");
+    document.getElementById("breakCard").style.display = tab === "bath" ? "none" : "block";
+    selectedCode = activeCodes().length ? activeCodes()[0].code : "";
+    renderPalette();
+    renderGrid();
+    renderDetails();
+  }
+  document.getElementById("tabStaff").addEventListener("click", function () { setTab("staff"); });
+  document.getElementById("tabBath").addEventListener("click", function () { setTab("bath"); });
   async function applyBreak(startMinOfDay, minutes) {
     const uid = document.getElementById("breakStaff").value;
     if (!uid) return;
@@ -546,14 +610,19 @@
     loadLogs();
   });
   document.getElementById("copyPrevBtn").addEventListener("click", async function () {
-    if (!confirm("前日の分担をこの日にコピーしますか？（今の入力は上書きされます）")) return;
+    const isBath = currentTab === "bath";
+    if (!confirm("前日の" + (isBath ? "入浴スケジュール" : "分担") + "をこの日にコピーしますか？（今の入力は上書きされます）")) return;
     const prev = addDays(currentDate(), -1);
-    const { data } = await db.from("ws_cells").select("*").eq("work_date", prev);
-    if (!data || !data.length) { alert("前日の分担がありません。"); return; }
-    await db.from("ws_cells").delete().eq("work_date", currentDate());
-    const rows = data.map(function (c) { return { work_date: currentDate(), user_id: c.user_id, user_name: c.user_name, slot: c.slot, code_char: c.code_char }; });
-    await db.from("ws_cells").insert(rows);
-    await logAction("前日コピー", prev + " の分担をコピー");
+    const table = isBath ? "ws_bath_cells" : "ws_cells";
+    const { data } = await db.from(table).select("*").eq("work_date", prev);
+    if (!data || !data.length) { alert("前日のデータがありません。"); return; }
+    await db.from(table).delete().eq("work_date", currentDate());
+    const rows = data.map(function (c) {
+      if (isBath) return { work_date: currentDate(), resident_id: c.resident_id, resident_name: c.resident_name, slot: c.slot, code_char: c.code_char };
+      return { work_date: currentDate(), user_id: c.user_id, user_name: c.user_name, slot: c.slot, code_char: c.code_char };
+    });
+    await db.from(table).insert(rows);
+    await logAction(isBath ? "入浴前日コピー" : "前日コピー", prev + " のデータをコピー");
     loadAll();
   });
   document.getElementById("editToggleBtn").addEventListener("click", function () {
