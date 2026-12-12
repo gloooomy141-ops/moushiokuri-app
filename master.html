@@ -929,7 +929,11 @@
     staff.push({ id: "p10", name: "10-16:30パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
     staff.push({ id: "mgr", name: "施設長（不足時）", job: "介護", kinds: [], maxStreak: 5, maxNights: 6, lastResort: true });
     for (let i = 1; i <= 2; i++) staff.push({ id: "nd" + i, name: "日勤看護" + i, job: "看護", kinds: ["日勤"], maxStreak: 5, maxNights: 0 });
-    for (let i = 1; i <= 5; i++) staff.push({ id: "nn" + i, name: "夜勤看護" + i, job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10 });
+    staff.push({ id: "nn1", name: "夜勤看護1（掛け持ち週3）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12, maxPerWeek: 3 });
+    staff.push({ id: "nn2", name: "夜勤看護2（土曜夜のみ）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 6, onlyDow: [6] });
+    staff.push({ id: "nn3", name: "夜勤看護3", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10 });
+    staff.push({ id: "nn4", name: "夜勤看護4", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10 });
+    staff.push({ id: "nn5", name: "夜勤看護5（月5回まで）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 5 });
     const period = autoPeriods.find(function (p) { return String(p.id) === document.getElementById("autoPeriod").value; });
     const startStr = period ? period.start_date : localDateStr(new Date());
     const endStr = period ? period.end_date : startStr;
@@ -952,6 +956,7 @@
       if (p.kinds.length && p.kinds.indexOf(kind) < 0) return false;
       const dow = new Date(dateStr + "T00:00:00").getDay();
       if (p.offDow && p.offDow.indexOf(dow) >= 0) return false;
+      if (p.onlyDow && p.onlyDow.indexOf(dow) < 0) return false;
       const idx = dates.indexOf(dateStr);
       if (idx > 0 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤") return false;
       let streak = 0;
