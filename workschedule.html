@@ -157,6 +157,7 @@
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
+  <div id="bathAssignRow" style="display:none"><label>入浴する入居者 <select id="bathResident"></select></label></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
 </div>
@@ -362,6 +363,7 @@
   let roster = [];
   let residents = [];
   let cells = {}; // userId|slot -> code_char
+  let cellResidents = {}; // userId|slot -> resident_name
   let bathCells = {}; // residentId|weekday -> code_char (weekly)
   let details = {}; // userId -> content
   let bathDetails = {}; // residentId -> content
@@ -403,6 +405,22 @@
     el.querySelectorAll("[data-code]").forEach(function (b) {
       b.addEventListener("click", function () { selectedCode = b.dataset.code; renderPalette(); });
     });
+    const bathRow = document.getElementById("bathAssignRow");
+    if (bathRow) bathRow.style.display = currentTab === "staff" && selectedCode === "浴" ? "block" : "none";
+  }
+  function weekdayOf(dateStr) {
+    const d = new Date(dateStr + "T00:00:00");
+    return (d.getDay() + 6) % 7; // 月=0
+  }
+  function renderBathAssign() {
+    const sel = document.getElementById("bathResident");
+    if (!sel) return;
+    const w = weekdayOf(currentDate());
+    const todayBathers = residents.filter(function (r) { return bathCells[r.id + "|" + w]; });
+    const others = residents.filter(function (r) { return !bathCells[r.id + "|" + w]; });
+    sel.innerHTML = '<option value="">入居者を選ぶ（任意）</option>'
+      + (todayBathers.length ? '<optgroup label="今日の入浴者">' + todayBathers.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + "）") + "</option>"; }).join("") + "</optgroup>" : "")
+      + '<optgroup label="全入居者">' + others.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("") + "</optgroup>";
   }
   function activeRows() {
     if (currentTab === "bath") {
@@ -429,7 +447,9 @@
       let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
       for (let s = 0; s < n; s++) {
         const ch = cellMap[p.id + "|" + s] || "";
-        row += '<td class="ws-cell" data-user="' + p.id + '" data-slot="' + s + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
+        const rn = cellResidents[p.id + "|" + s] || "";
+        const label = ch === "浴" && rn ? rn.replace(/^ダミー/, "").charAt(0) : ch;
+        row += '<td class="ws-cell" data-user="' + p.id + '" data-slot="' + s + '" title="' + escapeHtml(rn) + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(label) + "</td>";
       }
       return row + "</tr>";
     }).join("");
@@ -479,7 +499,14 @@
   function paintCell(td) {
     const key = td.dataset.user + "|" + td.dataset.slot;
     strokeChanges[key] = selectedCode;
-    td.textContent = selectedCode;
+    let label = selectedCode;
+    if (currentTab === "staff" && selectedCode === "浴") {
+      const sel = document.getElementById("bathResident");
+      const r = sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
+      label = r ? r.name.replace(/^ダミー/, "").charAt(0) : "浴";
+      td.title = r ? r.name : "";
+    }
+    td.textContent = label;
     td.style.background = selectedCode ? codeColor(selectedCode) : "#ffffff";
   }
   async function finishStroke() {
@@ -501,6 +528,13 @@
       minSlot = Math.min(minSlot, slot); maxSlot = Math.max(maxSlot, slot);
       if (strokeChanges[k]) {
         const row = isBath ? { weekday: slot, code_char: strokeChanges[k] } : { work_date: date, slot: slot, code_char: strokeChanges[k] };
+        if (!isBath) {
+          const sel = document.getElementById("bathResident");
+          const r = strokeChanges[k] === "浴" && sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
+          row.resident_id = r ? r.id : null;
+          row.resident_name = r ? r.name : "";
+          if (r) cellResidents[k] = r.name; else delete cellResidents[k];
+        }
         row[idCol] = isBath ? Number(uid) : uid;
         row[nameCol] = who;
         upserts.push(row);
@@ -574,7 +608,11 @@
     residents = (residentData || []).sort(function (a, b) { return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0); });
     const { data: cellData } = await db.from("ws_cells").select("*").eq("work_date", date);
     cells = {};
-    (cellData || []).forEach(function (c) { cells[c.user_id + "|" + c.slot] = c.code_char; });
+    cellResidents = {};
+    (cellData || []).forEach(function (c) {
+      cells[c.user_id + "|" + c.slot] = c.code_char;
+      if (c.resident_name) cellResidents[c.user_id + "|" + c.slot] = c.resident_name;
+    });
     const { data: bathCellData } = await db.from("ws_bath_weekly").select("*");
     bathCells = {};
     (bathCellData || []).forEach(function (c) { bathCells[c.resident_id + "|" + c.weekday] = c.code_char; });
@@ -591,6 +629,7 @@
     document.getElementById("dayMemo").value = dayData ? dayData.memo : "";
     document.getElementById("breakStaff").innerHTML = roster.map(function (p) { return '<option value="' + p.id + '">' + escapeHtml(p.display) + "</option>"; }).join("");
     renderPalette();
+    renderBathAssign();
     renderGrid();
     renderDetails();
     loadLogs();
