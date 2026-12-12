@@ -116,13 +116,16 @@
   <label>商品名
     <input type="text" id="recItem">
   </label>
+  <label>申込番号
+    <input type="text" id="recCode" placeholder="例：IB0171">
+  </label>
   <label>商品URL（任意）
     <input type="text" id="recUrl" placeholder="https://store.iki-iki-online.jp/...">
   </label>
   <label>数量
     <input type="number" id="recQty" value="1" min="1" step="1">
   </label>
-  <label>単価（分かれば・円）
+  <label>単価（税込・分かれば・円）
     <input type="number" id="recPrice" min="0" step="1" placeholder="未入力でもOK">
   </label>
   <button type="button" id="recSaveBtn">定期注文を登録する</button>
@@ -335,6 +338,7 @@
   }
   function itemHtml(o) {
     let h = "<b>" + escapeHtml(o.item_name) + "</b> ×" + o.quantity;
+    if (o.item_code) h += "（申込番号：" + escapeHtml(o.item_code) + "）";
     if (o.unit_price != null) h += "（" + yen(amountOf(o)) + "）";
     if (o.item_url) h += ' <a href="' + escapeHtml(o.item_url) + '" target="_blank" rel="noopener">商品ページ</a>';
     if (o.note) h += '<div class="mc-meta">' + escapeHtml(o.note) + "</div>";
@@ -500,9 +504,10 @@
   function ordItemRowHtml() {
     return '<div class="summary-box" data-ord-row>'
       + '<label>商品名 <input type="text" data-f="item" placeholder="例：やわらか靴下 3足組"></label>'
+      + '<label>申込番号 <input type="text" data-f="code" placeholder="例：IB0171"></label>'
       + '<label>商品URL（任意） <input type="text" data-f="url" placeholder="https://store.iki-iki-online.jp/..."></label>'
       + '<label>数量 <input type="number" data-f="qty" value="1" min="1" step="1"></label>'
-      + '<label>単価（分かれば・円） <input type="number" data-f="price" min="0" step="1" placeholder="未入力でもOK"></label>'
+      + '<label>単価（税込・分かれば・円） <input type="number" data-f="price" min="0" step="1" placeholder="未入力でもOK"></label>'
       + '<label>メモ <input type="text" data-f="note" placeholder="サイズ・色など"></label>'
       + '<button type="button" data-remove-row>この商品を外す</button></div>';
   }
@@ -528,6 +533,7 @@
       const price = row.querySelector('[data-f="price"]').value;
       rows.push({
         resident_id: resident.id, resident_name: resident.name, item_name: item,
+        item_code: row.querySelector('[data-f="code"]').value.trim(),
         item_url: row.querySelector('[data-f="url"]').value.trim(),
         quantity: Math.max(1, parseInt(row.querySelector('[data-f="qty"]').value, 10) || 1),
         unit_price: price === "" ? null : Math.max(0, parseInt(price, 10) || 0),
@@ -553,6 +559,7 @@
     const price = document.getElementById("recPrice").value;
     const { error } = await db.from("shop_recurring").insert({
       resident_id: resident.id, resident_name: resident.name, item_name: item,
+      item_code: document.getElementById("recCode").value.trim(),
       item_url: document.getElementById("recUrl").value.trim(),
       quantity: Math.max(1, parseInt(document.getElementById("recQty").value, 10) || 1),
       unit_price: price === "" ? null : Math.max(0, parseInt(price, 10) || 0),
@@ -561,6 +568,7 @@
     if (error) { st.textContent = "保存できませんでした。"; return; }
     st.textContent = "登録しました。";
     document.getElementById("recItem").value = "";
+    document.getElementById("recCode").value = "";
     document.getElementById("recUrl").value = "";
     document.getElementById("recPrice").value = "";
     document.getElementById("recBox").open = false;
@@ -573,7 +581,7 @@
     if (!confirm("定期注文 " + actives.length + " 件を今週分の注文として登録しますか？")) return;
     const today = localDateStr(new Date());
     const rows = actives.map(function (r) {
-      return { resident_id: r.resident_id, resident_name: r.resident_name, item_name: r.item_name, item_url: r.item_url, quantity: r.quantity, unit_price: r.unit_price, note: "定期注文", order_date: today, created_by: currentUserId, created_by_name: currentName };
+      return { resident_id: r.resident_id, resident_name: r.resident_name, item_name: r.item_name, item_code: r.item_code, item_url: r.item_url, quantity: r.quantity, unit_price: r.unit_price, note: "定期注文", order_date: today, created_by: currentUserId, created_by_name: currentName };
     });
     const { error } = await db.from("shop_orders").insert(rows);
     if (error) { st.textContent = "登録できませんでした。"; return; }
@@ -583,9 +591,9 @@
   document.getElementById("csvBtn").addEventListener("click", function () {
     const ym = document.getElementById("shopMonth").value;
     const esc = function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; };
-    let csv = "注文日,入居者,商品名,数量,単価,金額,状態,入力者\n";
+    let csv = "注文日,入居者,商品名,申込番号,数量,単価,金額,状態,入力者\n";
     monthRows().forEach(function (o) {
-      csv += [o.order_date, o.resident_name, o.item_name, o.quantity, o.unit_price == null ? "" : o.unit_price, amountOf(o) == null ? "" : amountOf(o), o.status, o.created_by_name].map(esc).join(",") + "\n";
+      csv += [o.order_date, o.resident_name, o.item_name, o.item_code, o.quantity, o.unit_price == null ? "" : o.unit_price, amountOf(o) == null ? "" : amountOf(o), o.status, o.created_by_name].map(esc).join(",") + "\n";
     });
     const blob = new Blob(["\ufeff" + csv], { type: "text/csv" });
     const a = document.createElement("a");
