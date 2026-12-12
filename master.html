@@ -106,6 +106,7 @@
 <button type="button" id="mtabMeals">食事</button>
 <button type="button" id="mtabShifts">シフト</button>
 <button type="button" id="mtabShop">通販請求</button>
+<button type="button" id="mtabAccident">事故</button>
 <button type="button" id="mtabFacility">施設</button>
 </div>
 <div id="sectionResidents">
@@ -340,6 +341,24 @@
 <button type="button" id="shopCsvBtn">CSVで出力（Excel用）</button>
 <div id="shopAggTable">読み込み中…</div>
 </div>
+<div id="sectionAccident" style="display:none">
+<h2>事故報告の設定</h2>
+<h3>選択肢（発生場所・介助内容・事象の分類・お怪我）</h3>
+<label>種類
+<select id="accOptKind">
+<option value="place">発生場所</option>
+<option value="care">介助内容</option>
+<option value="event">事象の分類</option>
+<option value="injury">お怪我・状態</option>
+</select></label>
+<label>選択肢名 <input type="text" id="accOptName" placeholder="例：転倒"></label>
+<button type="button" id="accOptAddBtn">選択肢を追加する</button>
+<div id="accOptList">読み込み中…</div>
+<h3>ゴミ箱（30日保管・管理者のみ復元可）</h3>
+<div id="accTrashList">読み込み中…</div>
+<h3>操作履歴（最新100件）</h3>
+<div id="accLogList">読み込み中…</div>
+</div>
 <div id="sectionShifts" style="display:none">
 <h2>シフト・希望休の設定</h2>
 <h3>対象期間</h3>
@@ -363,6 +382,7 @@
 <label class="feat-label"><input type="checkbox" id="featMeals">食事管理</label>
 <label class="feat-label"><input type="checkbox" id="featSales">物品販売</label>
 <label class="feat-label"><input type="checkbox" id="featShop">いきいき通販</label>
+<label class="feat-label"><input type="checkbox" id="featAccident">事故報告</label>
 <label class="feat-label"><input type="checkbox" id="featSupplies">備品在庫</label>
 <label class="feat-label"><input type="checkbox" id="featChat">社内チャット</label>
 <label class="feat-label"><input type="checkbox" id="featThanks">サンクスカード</label>
@@ -381,6 +401,7 @@
 <label class="feat-label"><input type="checkbox" id="navMeals">食事管理</label>
 <label class="feat-label"><input type="checkbox" id="navSales">物品販売</label>
 <label class="feat-label"><input type="checkbox" id="navShop">いきいき通販</label>
+<label class="feat-label"><input type="checkbox" id="navAccident">事故報告</label>
 <label class="feat-label"><input type="checkbox" id="navChat">社内チャット</label>
 <label class="feat-label"><input type="checkbox" id="navTasks">タスク依頼</label>
 <label class="feat-label"><input type="checkbox" id="navManuals">マニュアル管理</label>
@@ -545,10 +566,11 @@
       manuals: map.feature_manuals !== "false",
       training: map.feature_training !== "false",
       technique: map.feature_technique !== "false",
+      accident: map.feature_accident !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "accident", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
     ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
@@ -567,6 +589,7 @@
         manuals: { href: "manuals.html", label: "マニュアル" },
         training: { href: "training.html", label: "研修" },
         technique: { href: "technique.html", label: "技術動画" },
+    accident: { href: "accident.html", label: "事故" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
@@ -600,7 +623,7 @@
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   function setMasterTab(name) {
-    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Manuals", "Training", "Meals", "Shifts", "Shop", "Facility"].forEach(function (t) {
+    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Manuals", "Training", "Meals", "Shifts", "Shop", "Accident", "Facility"].forEach(function (t) {
       document.getElementById("mtab" + t).classList.toggle("active", t.toLowerCase() === name);
     });
     document.getElementById("sectionResidents").style.display = name === "target" ? "block" : "none";
@@ -615,12 +638,14 @@
     document.getElementById("sectionManuals").style.display = name === "manuals" ? "block" : "none";
     document.getElementById("sectionTraining").style.display = name === "training" ? "block" : "none";
     document.getElementById("sectionShop").style.display = name === "shop" ? "block" : "none";
+    document.getElementById("sectionAccident").style.display = name === "accident" ? "block" : "none";
     if (name === "committees") loadCommittees();
     if (name === "shifts") loadShiftMaster();
     if (name === "meals") { loadFacilitySettings(); loadMealAgg(); }
     if (name === "manuals") loadManualCats();
     if (name === "training") loadTrainingCats();
     if (name === "shop") loadShopAgg();
+    if (name === "accident") loadAccidentMaster();
     if (name === "category") {
       document.getElementById("masterCategory").value = "category";
       loadMasters();
@@ -638,6 +663,7 @@
   document.getElementById("mtabManuals").addEventListener("click", function () { setMasterTab("manuals"); });
   document.getElementById("mtabTraining").addEventListener("click", function () { setMasterTab("training"); });
   document.getElementById("mtabShop").addEventListener("click", function () { setMasterTab("shop"); });
+  document.getElementById("mtabAccident").addEventListener("click", function () { setMasterTab("accident"); });
   let committeesCache = [];
   function localDateStr(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -775,6 +801,7 @@
     document.getElementById("featMeals").checked = map.feature_meals !== "false";
     document.getElementById("featSales").checked = map.feature_sales !== "false";
     document.getElementById("featShop").checked = map.feature_shop !== "false";
+    document.getElementById("featAccident").checked = map.feature_accident !== "false";
     document.getElementById("featSupplies").checked = map.feature_supplies !== "false";
     document.getElementById("featChat").checked = map.feature_chat !== "false";
     document.getElementById("featThanks").checked = map.feature_thanks !== "false";
@@ -793,6 +820,7 @@
     document.getElementById("navMeals").checked = navItems.indexOf("meals") >= 0;
     document.getElementById("navSales").checked = navItems.indexOf("sales") >= 0;
     document.getElementById("navShop").checked = navItems.indexOf("shop") >= 0;
+    document.getElementById("navAccident").checked = navItems.indexOf("accident") >= 0;
     document.getElementById("navChat").checked = navItems.indexOf("chat") >= 0;
     document.getElementById("navSupplies").checked = navItems.indexOf("supplies") >= 0;
     document.getElementById("navTasks").checked = navItems.indexOf("tasks") >= 0;
@@ -800,7 +828,7 @@
     document.getElementById("navTraining").checked = navItems.indexOf("training") >= 0;
     document.getElementById("navTechnique").checked = navItems.indexOf("technique") >= 0;
   }
-  const MENU_LABELS = { handovers: "申し送り", minutes: "議事録", shifts: "シフト・希望休", meals: "食事管理", sales: "物品販売", shop: "いきいき通販", chat: "社内チャット", thanks: "サンクスカード", tasks: "タスク依頼", manuals: "マニュアル管理", training: "研修動画", technique: "技術動画", supplies: "備品在庫", master: "マスタ管理" };
+  const MENU_LABELS = { handovers: "申し送り", minutes: "議事録", shifts: "シフト・希望休", meals: "食事管理", sales: "物品販売", shop: "いきいき通販", chat: "社内チャット", thanks: "サンクスカード", tasks: "タスク依頼", manuals: "マニュアル管理", training: "研修動画", technique: "技術動画", accident: "事故報告", supplies: "備品在庫", master: "マスタ管理" };
   let menuOrderState = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "supplies", "master"];
   function renderMenuOrder() {
     const el = document.getElementById("menuOrderList");
@@ -870,6 +898,81 @@
     a.download = "shop-billing-" + ym + ".csv";
     a.click();
     URL.revokeObjectURL(a.href);
+  });
+  const ACC_KIND_LABELS = { place: "発生場所", care: "介助内容", event: "事象の分類", injury: "お怪我・状態" };
+  let accOptions = [];
+  async function loadAccidentMaster() {
+    const { data } = await db.from("accident_options").select("*").order("kind", { ascending: true }).order("sort", { ascending: true });
+    accOptions = data || [];
+    renderAccOptions();
+    const { data: trash } = await db.from("accidents").select("*").not("deleted_at", "is", null).order("deleted_at", { ascending: false });
+    const trashRows = trash || [];
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    for (const t of trashRows) {
+      if (new Date(t.deleted_at).getTime() < cutoff) await db.from("accidents").delete().eq("id", t.id);
+    }
+    const alive = trashRows.filter(function (t) { return new Date(t.deleted_at).getTime() >= cutoff; });
+    document.getElementById("accTrashList").innerHTML = alive.length ? alive.map(function (t) {
+      return '<div class="master-row"><span class="master-name">' + escapeHtml(t.resident_name) + " " + escapeHtml(t.severity) + " " + escapeHtml(t.event_type) + '<div class="mc-meta">削除：' + escapeHtml(t.deleted_at.slice(0, 10)) + "</div></span>"
+        + '<button type="button" data-restore="' + t.id + '">復元する</button></div>';
+    }).join("") : '<p class="subtitle">ゴミ箱は空です。</p>';
+    document.querySelectorAll("[data-restore]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        await db.from("accidents").update({ deleted_at: null }).eq("id", Number(b.dataset.restore));
+        await db.from("accident_logs").insert({ accident_id: Number(b.dataset.restore), action: "報告復元", user_id: currentUserId, user_name: currentName, detail: "" });
+        loadAccidentMaster();
+      });
+    });
+    const { data: logs } = await db.from("accident_logs").select("*").order("created_at", { ascending: false }).limit(100);
+    document.getElementById("accLogList").innerHTML = (logs || []).length ? (logs || []).map(function (l) {
+      return '<div class="master-row"><span class="master-name">' + escapeHtml(l.action) + " " + escapeHtml(l.user_name) + '<div class="mc-meta">' + escapeHtml(l.created_at.slice(0, 16).replace("T", " ")) + " " + escapeHtml(l.detail) + "</div></span></div>";
+    }).join("") : '<p class="subtitle">操作履歴はありません。</p>';
+  }
+  function renderAccOptions() {
+    const kind = document.getElementById("accOptKind").value;
+    const rows = accOptions.filter(function (o) { return o.kind === kind; });
+    document.getElementById("accOptList").innerHTML = rows.length ? rows.map(function (o) {
+      return '<div class="master-row"><span class="master-name">' + escapeHtml(o.name) + (o.active ? "" : "（無効）") + "</span>"
+        + '<span><button type="button" data-opt-up="' + o.id + '">▲</button><button type="button" data-opt-down="' + o.id + '">▼</button>'
+        + '<button type="button" data-opt-toggle="' + o.id + '">' + (o.active ? "無効化" : "有効化") + '</button>'
+        + '<button type="button" data-opt-del="' + o.id + '">削除</button></span></div>';
+    }).join("") : '<p class="subtitle">まだ登録がありません。</p>';
+    document.querySelectorAll("[data-opt-toggle]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const o = accOptions.find(function (x) { return x.id === Number(b.dataset.optToggle); });
+        await db.from("accident_options").update({ active: !o.active }).eq("id", o.id);
+        loadAccidentMaster();
+      });
+    });
+    document.querySelectorAll("[data-opt-del]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        if (!confirm("この選択肢を削除しますか？")) return;
+        await db.from("accident_options").delete().eq("id", Number(b.dataset.optDel));
+        loadAccidentMaster();
+      });
+    });
+    function moveOpt(id, dir) {
+      const rows2 = accOptions.filter(function (o) { return o.kind === kind; });
+      const idx = rows2.findIndex(function (o) { return o.id === id; });
+      const swap = rows2[idx + dir];
+      if (!swap) return;
+      const cur = rows2[idx];
+      db.from("accident_options").update({ sort: swap.sort }).eq("id", cur.id).then(function () {
+        return db.from("accident_options").update({ sort: cur.sort }).eq("id", swap.id);
+      }).then(loadAccidentMaster);
+    }
+    document.querySelectorAll("[data-opt-up]").forEach(function (b) { b.addEventListener("click", function () { moveOpt(Number(b.dataset.optUp), -1); }); });
+    document.querySelectorAll("[data-opt-down]").forEach(function (b) { b.addEventListener("click", function () { moveOpt(Number(b.dataset.optDown), 1); }); });
+  }
+  document.getElementById("accOptKind").addEventListener("change", renderAccOptions);
+  document.getElementById("accOptAddBtn").addEventListener("click", async function () {
+    const name = document.getElementById("accOptName").value.trim();
+    if (!name) return;
+    const kind = document.getElementById("accOptKind").value;
+    const maxSort = accOptions.filter(function (o) { return o.kind === kind; }).reduce(function (m, o) { return Math.max(m, o.sort); }, 0);
+    await db.from("accident_options").insert({ kind: kind, name: name, sort: maxSort + 1 });
+    document.getElementById("accOptName").value = "";
+    loadAccidentMaster();
   });
   async function loadMealAgg() {
     const monthInput = document.getElementById("aggMonth");
@@ -1050,7 +1153,7 @@
   });
   document.getElementById("saveFacilityBtn").addEventListener("click", async function () {
     const st = document.getElementById("facilityStatus");
-    const navCheckedCount = ["navHandovers", "navMinutes", "navShifts", "navMeals", "navSales", "navShop", "navChat", "navTasks", "navManuals", "navTraining", "navTechnique", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
+    const navCheckedCount = ["navHandovers", "navMinutes", "navShifts", "navMeals", "navSales", "navShop", "navChat", "navTasks", "navManuals", "navTraining", "navTechnique", "navAccident", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
     if (navCheckedCount > 5) { st.textContent = "ナビに出せるのは5つまでです。減らしてください。"; return; }
     const now = new Date().toISOString();
     const rows = [
@@ -1064,6 +1167,7 @@
       { key: "feature_meals", value: document.getElementById("featMeals").checked ? "true" : "false", updated_at: now },
       { key: "feature_sales", value: document.getElementById("featSales").checked ? "true" : "false", updated_at: now },
       { key: "feature_shop", value: document.getElementById("featShop").checked ? "true" : "false", updated_at: now },
+      { key: "feature_accident", value: document.getElementById("featAccident").checked ? "true" : "false", updated_at: now },
       { key: "feature_supplies", value: document.getElementById("featSupplies").checked ? "true" : "false", updated_at: now },
       { key: "feature_chat", value: document.getElementById("featChat").checked ? "true" : "false", updated_at: now },
       { key: "feature_thanks", value: document.getElementById("featThanks").checked ? "true" : "false", updated_at: now },
@@ -1072,7 +1176,7 @@
       { key: "feature_training", value: document.getElementById("featTraining").checked ? "true" : "false", updated_at: now },
       { key: "feature_technique", value: document.getElementById("featTechnique").checked ? "true" : "false", updated_at: now },
       { key: "menu_order", value: JSON.stringify(menuOrderState), updated_at: now },
-      { key: "nav_items", value: JSON.stringify([["handovers", "navHandovers"], ["minutes", "navMinutes"], ["shifts", "navShifts"], ["meals", "navMeals"], ["sales", "navSales"], ["shop", "navShop"], ["chat", "navChat"], ["tasks", "navTasks"], ["manuals", "navManuals"], ["training", "navTraining"], ["technique", "navTechnique"], ["supplies", "navSupplies"]].filter(function (pair) { return document.getElementById(pair[1]).checked; }).map(function (pair) { return pair[0]; })), updated_at: now }
+      { key: "nav_items", value: JSON.stringify([["handovers", "navHandovers"], ["minutes", "navMinutes"], ["shifts", "navShifts"], ["meals", "navMeals"], ["sales", "navSales"], ["shop", "navShop"], ["chat", "navChat"], ["tasks", "navTasks"], ["manuals", "navManuals"], ["training", "navTraining"], ["technique", "navTechnique"], ["accident", "navAccident"], ["supplies", "navSupplies"]].filter(function (pair) { return document.getElementById(pair[1]).checked; }).map(function (pair) { return pair[0]; })), updated_at: now }
     ];
     const { error } = await db.from("app_settings").upsert(rows, { onConflict: "key" });
     st.textContent = error ? "エラー: " + error.message : "保存しました。";

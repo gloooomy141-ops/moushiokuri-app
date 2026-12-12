@@ -190,10 +190,11 @@
       manuals: map.feature_manuals !== "false",
       training: map.feature_training !== "false",
       technique: map.feature_technique !== "false",
+      accident: map.feature_accident !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "accident", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
     ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
@@ -212,6 +213,7 @@
         manuals: { href: "manuals.html", label: "マニュアル" },
         training: { href: "training.html", label: "研修" },
         technique: { href: "technique.html", label: "技術動画" },
+    accident: { href: "accident.html", label: "事故" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
@@ -297,6 +299,14 @@
       const pending = (statVideos || []).filter(function (v) { return doneIds.indexOf(v.id) < 0 && (!v.scheduled_month || v.scheduled_month <= curMonth); }).length;
       const el = document.getElementById("trainingBadge");
       if (el && pending) { el.textContent = "未受講 " + pending; el.style.display = "inline-block"; }
+    }
+    if (window.__features && window.__features.accident) {
+      const { data: accs } = await db.from("accidents").select("id").is("deleted_at", null).eq("is_draft", false);
+      const { data: accConfs } = await db.from("accident_confirmations").select("accident_id").eq("user_id", currentUserId);
+      const accDone = new Set((accConfs || []).map(function (c) { return c.accident_id; }));
+      const accUnread = (accs || []).filter(function (a) { return !accDone.has(a.id); }).length;
+      const ael = document.getElementById("accidentBadge");
+      if (ael && accUnread > 0) { ael.textContent = "未読 " + accUnread; ael.style.display = "inline-block"; }
     }
     if (window.__features && window.__features.tasks) {
       const { data: myTasks } = await db.from("tasks").select("id, due_date").eq("assignee_id", currentUserId).eq("done", false);

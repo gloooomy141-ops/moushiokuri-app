@@ -1,5 +1,6 @@
-const CACHE = "moushiokuri-v14";
-const ASSETS = ["./index.html", "./master.html", "./login.html", "./manifest.json", "./dm.html", "./sales.html", "./supplies.html", "./portal.html", "./meals.html", "./mealslip.html", "./minutes.html", "./shifts.html", "./manuals.html", "./training.html", "./technique.html", "./shop.html", "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"];
+const CACHE = "moushiokuri-v15";
+const ASSETS = ["./index.html", "./master.html", "./login.html", "./manifest.json", "./dm.html", "./sales.html", "./supplies.html", "./portal.html", "./meals.html", "./mealslip.html", "./minutes.html", "./shifts.html", "./manuals.html", "./training.html", "./technique.html", "./shop.html",
+  "./accident.html", "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"];
 self.addEventListener("install", function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); })
