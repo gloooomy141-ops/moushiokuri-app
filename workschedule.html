@@ -365,7 +365,7 @@
   let roster = [];
   let residents = [];
   let cells = {}; // userId|slot -> code_char
-  let bathCells = {}; // residentId|slot -> code_char
+  let bathCells = {}; // residentId|weekday -> code_char (weekly)
   let details = {}; // userId -> content
   let bathDetails = {}; // residentId -> content
   let shiftKinds = {}; // userId -> kind
@@ -419,6 +419,7 @@
     });
   }
   function renderGrid() {
+    if (currentTab === "bath") { renderWeeklyGrid(); return; }
     const n = slotCount();
     const rowsData = activeRows();
     const cellMap = activeCells();
@@ -451,6 +452,33 @@
     const youbi = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
     document.getElementById("dayInfo").textContent = currentDate() + "（" + youbi + "） " + slotTime(0) + "〜" + slotTime(n) + " ／ " + (currentTab === "bath" ? "入居者 " + residents.length + "名" : "職員 " + roster.length + "名");
   }
+  function renderWeeklyGrid() {
+    const youbi = ["月", "火", "水", "木", "金", "土", "日"];
+    let head = '<tr><th class="ws-staff">入居者</th>' + youbi.map(function (y, i) {
+      return '<th class="ws-hour" style="min-width:52px' + (i === 5 ? ";color:#1565c0" : i === 6 ? ";color:#c62828" : "") + '">' + y + "</th>";
+    }).join("") + "</tr>";
+    const rows = residents.map(function (r) {
+      let row = '<tr><th class="ws-staff">' + escapeHtml(r.room + " " + r.name) + (r.care_level ? '<span class="ws-kind">' + escapeHtml(r.care_level) + "</span>" : "") + "</th>";
+      for (let w = 0; w < 7; w++) {
+        const ch = bathCells[r.id + "|" + w] || "";
+        row += '<td class="ws-cell" data-user="' + r.id + '" data-slot="' + w + '" style="height:36px;background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
+      }
+      return row + "</tr>";
+    }).join("");
+    document.getElementById("gridBox").innerHTML = '<table class="ws-table">' + head + rows + "</table>";
+    document.querySelectorAll(".ws-cell").forEach(function (td) {
+      td.addEventListener("pointerdown", function (e) {
+        if (editMode) {
+          e.preventDefault();
+          painting = true;
+          strokeChanges = {};
+          paintCell(td);
+          if (td.releasePointerCapture && e.pointerId != null) { try { td.releasePointerCapture(e.pointerId); } catch (err) {} }
+        }
+      });
+    });
+    document.getElementById("dayInfo").textContent = "入浴週間表（入居者 " + residents.length + "名）";
+  }
   function paintCell(td) {
     const key = td.dataset.user + "|" + td.dataset.slot;
     strokeChanges[key] = selectedCode;
@@ -462,7 +490,7 @@
     if (!keys.length) return;
     const date = currentDate();
     const isBath = currentTab === "bath";
-    const table = isBath ? "ws_bath_cells" : "ws_cells";
+    const table = isBath ? "ws_bath_weekly" : "ws_cells";
     const idCol = isBath ? "resident_id" : "user_id";
     const nameCol = isBath ? "resident_name" : "user_name";
     const rowsData = activeRows();
@@ -475,7 +503,7 @@
       who = person ? person.name : "";
       minSlot = Math.min(minSlot, slot); maxSlot = Math.max(maxSlot, slot);
       if (strokeChanges[k]) {
-        const row = { work_date: date, slot: slot, code_char: strokeChanges[k] };
+        const row = isBath ? { weekday: slot, code_char: strokeChanges[k] } : { work_date: date, slot: slot, code_char: strokeChanges[k] };
         row[idCol] = isBath ? Number(uid) : uid;
         row[nameCol] = who;
         upserts.push(row);
@@ -485,11 +513,12 @@
         delete activeCells()[k];
       }
     });
-    if (upserts.length) await db.from(table).upsert(upserts, { onConflict: "work_date," + idCol + ",slot" });
+    if (upserts.length) await db.from(table).upsert(upserts, { onConflict: isBath ? "resident_id,weekday" : "work_date," + idCol + ",slot" });
     for (const d of deletes) {
-      await db.from(table).delete().eq("work_date", date).eq(idCol, isBath ? Number(d.uid) : d.uid).eq("slot", d.slot);
+      if (isBath) await db.from(table).delete().eq(idCol, Number(d.uid)).eq("weekday", d.slot);
+      else await db.from(table).delete().eq("work_date", date).eq(idCol, d.uid).eq("slot", d.slot);
     }
-    await logAction(isBath ? "入浴変更" : "分担変更", who + " " + slotTime(minSlot) + "〜" + slotTime(maxSlot + 1) + " → " + (selectedCode || "消去"));
+    await logAction(isBath ? "入浴週間変更" : "分担変更", who + " " + (isBath ? ["月", "火", "水", "木", "金", "土", "日"][minSlot] + "曜" : slotTime(minSlot) + "〜" + slotTime(maxSlot + 1)) + " → " + (selectedCode || "消去"));
     strokeChanges = {};
     loadLogs();
   }
@@ -549,9 +578,9 @@
     const { data: cellData } = await db.from("ws_cells").select("*").eq("work_date", date);
     cells = {};
     (cellData || []).forEach(function (c) { cells[c.user_id + "|" + c.slot] = c.code_char; });
-    const { data: bathCellData } = await db.from("ws_bath_cells").select("*").eq("work_date", date);
+    const { data: bathCellData } = await db.from("ws_bath_weekly").select("*");
     bathCells = {};
-    (bathCellData || []).forEach(function (c) { bathCells[c.resident_id + "|" + c.slot] = c.code_char; });
+    (bathCellData || []).forEach(function (c) { bathCells[c.resident_id + "|" + c.weekday] = c.code_char; });
     const { data: detailData } = await db.from("ws_details").select("*").eq("work_date", date);
     details = {};
     (detailData || []).forEach(function (d) { details[d.user_id] = d.content; });
@@ -577,6 +606,7 @@
     document.getElementById("tabStaff").classList.toggle("active", tab === "staff");
     document.getElementById("tabBath").classList.toggle("active", tab === "bath");
     document.getElementById("breakCard").style.display = tab === "bath" ? "none" : "block";
+    document.getElementById("copyPrevBtn").style.display = tab === "bath" ? "none" : "";
     selectedCode = activeCodes().length ? activeCodes()[0].code : "";
     renderPalette();
     renderGrid();
