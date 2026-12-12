@@ -107,6 +107,7 @@
 <button type="button" id="mtabShifts">シフト</button>
 <button type="button" id="mtabShop">通販請求</button>
 <button type="button" id="mtabAccident">事故</button>
+<button type="button" id="mtabWorkschedule">分担表</button>
 <button type="button" id="mtabFacility">施設</button>
 </div>
 <div id="sectionResidents">
@@ -354,6 +355,11 @@
 <label>選択肢名 <input type="text" id="accOptName" placeholder="例：転倒"></label>
 <button type="button" id="accOptAddBtn">選択肢を追加する</button>
 <div id="accOptList">読み込み中…</div>
+<h3>事故報告書の印鑑欄</h3>
+<p class="subtitle">印刷する事故報告書の決裁欄です。増減・並び替えができます。</p>
+<label>印鑑の役職名 <input type="text" id="stampName" placeholder="例：施設長"></label>
+<button type="button" id="stampAddBtn">印鑑欄を追加する</button>
+<div id="stampList">読み込み中…</div>
 <h3>ゴミ箱（30日保管・管理者のみ復元可）</h3>
 <div id="accTrashList">読み込み中…</div>
 <h3>操作履歴（最新100件）</h3>
@@ -372,6 +378,19 @@
 <h3>有給の付与日数</h3>
 <div id="grantList"></div>
 </div>
+<div id="sectionWorkschedule" style="display:none">
+<h2>ワークスケジュールの設定</h2>
+<h3>表示する時間帯</h3>
+<label>開始 <input type="time" id="wsStart" value="07:00"></label>
+<label>終了 <input type="time" id="wsEnd" value="19:00"></label>
+<button type="button" id="wsTimeSaveBtn">時間帯を保存する</button>
+<h3>分担コード（1文字）</h3>
+<label>コード（1文字） <input type="text" id="wsCodeChar" maxlength="2" placeholder="例：浴"></label>
+<label>名前 <input type="text" id="wsCodeName" placeholder="例：入浴"></label>
+<label>色 <input type="color" id="wsCodeColor" value="#e5e7eb"></label>
+<button type="button" id="wsCodeAddBtn">コードを追加する</button>
+<div id="wsCodeList">読み込み中…</div>
+</div>
 <div id="sectionFacility" style="display:none">
 <h2>施設設定</h2>
 <p class="subtitle">施設ごとの機能のオンオフ。変更は管理者だけができます。</p>
@@ -383,6 +402,7 @@
 <label class="feat-label"><input type="checkbox" id="featSales">物品販売</label>
 <label class="feat-label"><input type="checkbox" id="featShop">いきいき通販</label>
 <label class="feat-label"><input type="checkbox" id="featAccident">事故報告</label>
+<label class="feat-label"><input type="checkbox" id="featWorkschedule">ワークスケジュール</label>
 <label class="feat-label"><input type="checkbox" id="featSupplies">備品在庫</label>
 <label class="feat-label"><input type="checkbox" id="featChat">社内チャット</label>
 <label class="feat-label"><input type="checkbox" id="featThanks">サンクスカード</label>
@@ -402,6 +422,7 @@
 <label class="feat-label"><input type="checkbox" id="navSales">物品販売</label>
 <label class="feat-label"><input type="checkbox" id="navShop">いきいき通販</label>
 <label class="feat-label"><input type="checkbox" id="navAccident">事故報告</label>
+<label class="feat-label"><input type="checkbox" id="navWorkschedule">ワークスケジュール</label>
 <label class="feat-label"><input type="checkbox" id="navChat">社内チャット</label>
 <label class="feat-label"><input type="checkbox" id="navTasks">タスク依頼</label>
 <label class="feat-label"><input type="checkbox" id="navManuals">マニュアル管理</label>
@@ -567,12 +588,13 @@
       training: map.feature_training !== "false",
       technique: map.feature_technique !== "false",
       accident: map.feature_accident !== "false",
+      workschedule: map.feature_workschedule !== "false",
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "accident", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "accident", "workschedule", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "accident", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "accident", "workschedule", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -590,6 +612,7 @@
         training: { href: "training.html", label: "研修" },
         technique: { href: "technique.html", label: "技術動画" },
     accident: { href: "accident.html", label: "事故" },
+        workschedule: { href: "workschedule.html", label: "分担表" },
         supplies: { href: "supplies.html", label: "備品" },
         portal: { href: "portal.html", label: "ポータル" },
         master: { href: "master.html", label: "マスタ", id: "navMaster" }
@@ -639,6 +662,7 @@
     document.getElementById("sectionTraining").style.display = name === "training" ? "block" : "none";
     document.getElementById("sectionShop").style.display = name === "shop" ? "block" : "none";
     document.getElementById("sectionAccident").style.display = name === "accident" ? "block" : "none";
+    document.getElementById("sectionWorkschedule").style.display = name === "workschedule" ? "block" : "none";
     if (name === "committees") loadCommittees();
     if (name === "shifts") loadShiftMaster();
     if (name === "meals") { loadFacilitySettings(); loadMealAgg(); }
@@ -646,6 +670,7 @@
     if (name === "training") loadTrainingCats();
     if (name === "shop") loadShopAgg();
     if (name === "accident") loadAccidentMaster();
+    if (name === "workschedule") loadWsMaster();
     if (name === "category") {
       document.getElementById("masterCategory").value = "category";
       loadMasters();
@@ -664,6 +689,7 @@
   document.getElementById("mtabTraining").addEventListener("click", function () { setMasterTab("training"); });
   document.getElementById("mtabShop").addEventListener("click", function () { setMasterTab("shop"); });
   document.getElementById("mtabAccident").addEventListener("click", function () { setMasterTab("accident"); });
+  document.getElementById("mtabWorkschedule").addEventListener("click", function () { setMasterTab("workschedule"); });
   let committeesCache = [];
   function localDateStr(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -802,6 +828,7 @@
     document.getElementById("featSales").checked = map.feature_sales !== "false";
     document.getElementById("featShop").checked = map.feature_shop !== "false";
     document.getElementById("featAccident").checked = map.feature_accident !== "false";
+    document.getElementById("featWorkschedule").checked = map.feature_workschedule !== "false";
     document.getElementById("featSupplies").checked = map.feature_supplies !== "false";
     document.getElementById("featChat").checked = map.feature_chat !== "false";
     document.getElementById("featThanks").checked = map.feature_thanks !== "false";
@@ -821,6 +848,7 @@
     document.getElementById("navSales").checked = navItems.indexOf("sales") >= 0;
     document.getElementById("navShop").checked = navItems.indexOf("shop") >= 0;
     document.getElementById("navAccident").checked = navItems.indexOf("accident") >= 0;
+    document.getElementById("navWorkschedule").checked = navItems.indexOf("workschedule") >= 0;
     document.getElementById("navChat").checked = navItems.indexOf("chat") >= 0;
     document.getElementById("navSupplies").checked = navItems.indexOf("supplies") >= 0;
     document.getElementById("navTasks").checked = navItems.indexOf("tasks") >= 0;
@@ -828,7 +856,7 @@
     document.getElementById("navTraining").checked = navItems.indexOf("training") >= 0;
     document.getElementById("navTechnique").checked = navItems.indexOf("technique") >= 0;
   }
-  const MENU_LABELS = { handovers: "申し送り", minutes: "議事録", shifts: "シフト・希望休", meals: "食事管理", sales: "物品販売", shop: "いきいき通販", chat: "社内チャット", thanks: "サンクスカード", tasks: "タスク依頼", manuals: "マニュアル管理", training: "研修動画", technique: "技術動画", accident: "事故報告", supplies: "備品在庫", master: "マスタ管理" };
+  const MENU_LABELS = { handovers: "申し送り", minutes: "議事録", shifts: "シフト・希望休", meals: "食事管理", sales: "物品販売", shop: "いきいき通販", chat: "社内チャット", thanks: "サンクスカード", tasks: "タスク依頼", manuals: "マニュアル管理", training: "研修動画", technique: "技術動画", accident: "事故報告", workschedule: "ワークスケジュール", supplies: "備品在庫", master: "マスタ管理" };
   let menuOrderState = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "supplies", "master"];
   function renderMenuOrder() {
     const el = document.getElementById("menuOrderList");
@@ -901,7 +929,97 @@
   });
   const ACC_KIND_LABELS = { place: "発生場所", care: "介助内容", event: "事象の分類", injury: "お怪我・状態" };
   let accOptions = [];
+  let stampList = [];
+  async function loadStamps() {
+    const { data } = await db.from("app_settings").select("value").eq("key", "accident_stamps").single();
+    try { stampList = data ? JSON.parse(data.value) : ["施設長", "主任", "看護師", "担当", "受付"]; } catch (e) { stampList = ["施設長", "主任", "看護師", "担当", "受付"]; }
+    renderStamps();
+  }
+  function renderStamps() {
+    document.getElementById("stampList").innerHTML = stampList.length ? stampList.map(function (name, i) {
+      return '<div class="master-row"><span class="master-name">' + escapeHtml(name) + "</span>"
+        + '<span><button type="button" data-stamp-up="' + i + '">▲</button><button type="button" data-stamp-down="' + i + '">▼</button><button type="button" data-stamp-del="' + i + '">削除</button></span></div>';
+    }).join("") : '<p class="subtitle">印鑑欄がありません。</p>';
+    document.querySelectorAll("[data-stamp-del]").forEach(function (b) {
+      b.addEventListener("click", async function () { stampList.splice(Number(b.dataset.stampDel), 1); await saveStamps(); });
+    });
+    document.querySelectorAll("[data-stamp-up]").forEach(function (b) {
+      b.addEventListener("click", async function () { const i = Number(b.dataset.stampUp); if (i > 0) { const t = stampList[i - 1]; stampList[i - 1] = stampList[i]; stampList[i] = t; await saveStamps(); } });
+    });
+    document.querySelectorAll("[data-stamp-down]").forEach(function (b) {
+      b.addEventListener("click", async function () { const i = Number(b.dataset.stampDown); if (i < stampList.length - 1) { const t = stampList[i + 1]; stampList[i + 1] = stampList[i]; stampList[i] = t; await saveStamps(); } });
+    });
+  }
+  async function saveStamps() {
+    await db.from("app_settings").upsert({ key: "accident_stamps", value: JSON.stringify(stampList), updated_at: new Date().toISOString() });
+    renderStamps();
+  }
+  document.getElementById("stampAddBtn").addEventListener("click", async function () {
+    const name = document.getElementById("stampName").value.trim();
+    if (!name) return;
+    stampList.push(name);
+    document.getElementById("stampName").value = "";
+    await saveStamps();
+  });
+  function minToTime(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
+  function timeToMin(t) { const p = (t || "07:00").split(":"); return Number(p[0]) * 60 + Number(p[1]); }
+  async function loadWsMaster() {
+    const { data: settings } = await db.from("app_settings").select("key, value").in("key", ["ws_start_min", "ws_end_min"]);
+    (settings || []).forEach(function (r) {
+      if (r.key === "ws_start_min") document.getElementById("wsStart").value = minToTime(Number(r.value) || 420);
+      if (r.key === "ws_end_min") document.getElementById("wsEnd").value = minToTime(Number(r.value) || 1140);
+    });
+    const { data } = await db.from("ws_codes").select("*").order("sort", { ascending: true });
+    const list = data || [];
+    document.getElementById("wsCodeList").innerHTML = list.length ? list.map(function (c) {
+      return '<div class="master-row"><span class="master-name"><span style="background:' + escapeHtml(c.color) + ';padding:2px 8px;border-radius:4px">' + escapeHtml(c.code) + "</span> " + escapeHtml(c.name) + (c.active ? "" : "（無効）") + "</span>"
+        + '<span><button type="button" data-ws-up="' + c.id + '">▲</button><button type="button" data-ws-down="' + c.id + '">▼</button><button type="button" data-ws-toggle="' + c.id + '">' + (c.active ? "無効化" : "有効化") + '</button><button type="button" data-ws-del="' + c.id + '">削除</button></span></div>';
+    }).join("") : '<p class="subtitle">コードがありません。</p>';
+    document.querySelectorAll("[data-ws-del]").forEach(function (b) {
+      b.addEventListener("click", async function () { if (!confirm("このコードを削除しますか？")) return; await db.from("ws_codes").delete().eq("id", Number(b.dataset.wsDel)); loadWsMaster(); });
+    });
+    document.querySelectorAll("[data-ws-toggle]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const c = list.find(function (x) { return x.id === Number(b.dataset.wsToggle); });
+        await db.from("ws_codes").update({ active: !c.active }).eq("id", c.id);
+        loadWsMaster();
+      });
+    });
+    document.querySelectorAll("[data-ws-up]").forEach(function (b) {
+      b.addEventListener("click", async function () { await moveWsCode(list, Number(b.dataset.wsUp), -1); });
+    });
+    document.querySelectorAll("[data-ws-down]").forEach(function (b) {
+      b.addEventListener("click", async function () { await moveWsCode(list, Number(b.dataset.wsDown), 1); });
+    });
+  }
+  async function moveWsCode(list, id, dir) {
+    const i = list.findIndex(function (x) { return x.id === id; });
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    await db.from("ws_codes").update({ sort: list[j].sort }).eq("id", list[i].id);
+    await db.from("ws_codes").update({ sort: list[i].sort }).eq("id", list[j].id);
+    loadWsMaster();
+  }
+  document.getElementById("wsCodeAddBtn").addEventListener("click", async function () {
+    const code = document.getElementById("wsCodeChar").value.trim();
+    const name = document.getElementById("wsCodeName").value.trim();
+    if (!code) return;
+    const { data } = await db.from("ws_codes").select("sort").order("sort", { ascending: false }).limit(1);
+    const nextSort = data && data.length ? data[0].sort + 1 : 1;
+    await db.from("ws_codes").insert({ code: code.slice(0, 2), name: name, color: document.getElementById("wsCodeColor").value, sort: nextSort });
+    document.getElementById("wsCodeChar").value = "";
+    document.getElementById("wsCodeName").value = "";
+    loadWsMaster();
+  });
+  document.getElementById("wsTimeSaveBtn").addEventListener("click", async function () {
+    await db.from("app_settings").upsert([
+      { key: "ws_start_min", value: String(timeToMin(document.getElementById("wsStart").value)), updated_at: new Date().toISOString() },
+      { key: "ws_end_min", value: String(timeToMin(document.getElementById("wsEnd").value)), updated_at: new Date().toISOString() }
+    ]);
+    alert("時間帯を保存しました。");
+  });
   async function loadAccidentMaster() {
+    loadStamps();
     const { data } = await db.from("accident_options").select("*").order("kind", { ascending: true }).order("sort", { ascending: true });
     accOptions = data || [];
     renderAccOptions();
@@ -1153,7 +1271,7 @@
   });
   document.getElementById("saveFacilityBtn").addEventListener("click", async function () {
     const st = document.getElementById("facilityStatus");
-    const navCheckedCount = ["navHandovers", "navMinutes", "navShifts", "navMeals", "navSales", "navShop", "navChat", "navTasks", "navManuals", "navTraining", "navTechnique", "navAccident", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
+    const navCheckedCount = ["navHandovers", "navMinutes", "navShifts", "navMeals", "navSales", "navShop", "navChat", "navTasks", "navManuals", "navTraining", "navTechnique", "navAccident", "navWorkschedule", "navSupplies"].filter(function (id) { return document.getElementById(id).checked; }).length;
     if (navCheckedCount > 5) { st.textContent = "ナビに出せるのは5つまでです。減らしてください。"; return; }
     const now = new Date().toISOString();
     const rows = [
@@ -1168,6 +1286,7 @@
       { key: "feature_sales", value: document.getElementById("featSales").checked ? "true" : "false", updated_at: now },
       { key: "feature_shop", value: document.getElementById("featShop").checked ? "true" : "false", updated_at: now },
       { key: "feature_accident", value: document.getElementById("featAccident").checked ? "true" : "false", updated_at: now },
+      { key: "feature_workschedule", value: document.getElementById("featWorkschedule").checked ? "true" : "false", updated_at: now },
       { key: "feature_supplies", value: document.getElementById("featSupplies").checked ? "true" : "false", updated_at: now },
       { key: "feature_chat", value: document.getElementById("featChat").checked ? "true" : "false", updated_at: now },
       { key: "feature_thanks", value: document.getElementById("featThanks").checked ? "true" : "false", updated_at: now },
@@ -1176,7 +1295,7 @@
       { key: "feature_training", value: document.getElementById("featTraining").checked ? "true" : "false", updated_at: now },
       { key: "feature_technique", value: document.getElementById("featTechnique").checked ? "true" : "false", updated_at: now },
       { key: "menu_order", value: JSON.stringify(menuOrderState), updated_at: now },
-      { key: "nav_items", value: JSON.stringify([["handovers", "navHandovers"], ["minutes", "navMinutes"], ["shifts", "navShifts"], ["meals", "navMeals"], ["sales", "navSales"], ["shop", "navShop"], ["chat", "navChat"], ["tasks", "navTasks"], ["manuals", "navManuals"], ["training", "navTraining"], ["technique", "navTechnique"], ["accident", "navAccident"], ["supplies", "navSupplies"]].filter(function (pair) { return document.getElementById(pair[1]).checked; }).map(function (pair) { return pair[0]; })), updated_at: now }
+      { key: "nav_items", value: JSON.stringify([["handovers", "navHandovers"], ["minutes", "navMinutes"], ["shifts", "navShifts"], ["meals", "navMeals"], ["sales", "navSales"], ["shop", "navShop"], ["chat", "navChat"], ["tasks", "navTasks"], ["manuals", "navManuals"], ["training", "navTraining"], ["technique", "navTechnique"], ["accident", "navAccident"], ["workschedule", "navWorkschedule"], ["supplies", "navSupplies"]].filter(function (pair) { return document.getElementById(pair[1]).checked; }).map(function (pair) { return pair[0]; })), updated_at: now }
     ];
     const { error } = await db.from("app_settings").upsert(rows, { onConflict: "key" });
     st.textContent = error ? "エラー: " + error.message : "保存しました。";
