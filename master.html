@@ -844,9 +844,9 @@
       // 夜勤：介護1＋看護1（看護が無理なら介護2）
       let nightCare = pick(care, dateStr, "夜勤");
       if (nightCare) { assigned[nightCare.id + "|" + dateStr] = "夜勤"; nightsCount[nightCare.id]++; workCount[nightCare.id]++; }
-      let nightNurse = pick(nurses, dateStr, "夜勤");
-      if (nightNurse) { assigned[nightNurse.id + "|" + dateStr] = "夜勤"; nightsCount[nightNurse.id]++; workCount[nightNurse.id]++; }
-      else {
+      let nightNurse = nurses.find(function (p) { return assigned[p.id + "|" + dateStr] === "夜勤"; }) || pick(nurses, dateStr, "夜勤");
+      if (nightNurse && !assigned[nightNurse.id + "|" + dateStr]) { assigned[nightNurse.id + "|" + dateStr] = "夜勤"; nightsCount[nightNurse.id]++; workCount[nightNurse.id]++; }
+      else if (!nightNurse) {
         const second = pick(care, dateStr, "夜勤");
         if (second) { assigned[second.id + "|" + dateStr] = "夜勤"; nightsCount[second.id]++; workCount[second.id]++; }
         else shortages.push(dateStr + " 夜勤");
@@ -931,8 +931,8 @@
     for (let i = 1; i <= 2; i++) staff.push({ id: "nd" + i, name: "日勤看護" + i, job: "看護", kinds: ["日勤"], maxStreak: 5, maxNights: 0 });
     staff.push({ id: "nn1", name: "夜勤看護1（掛け持ち週3）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12, maxPerWeek: 3 });
     staff.push({ id: "nn2", name: "夜勤看護2（土曜夜のみ）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 6, onlyDow: [6] });
-    staff.push({ id: "nn3", name: "夜勤看護3", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10 });
-    staff.push({ id: "nn4", name: "夜勤看護4", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10 });
+    staff.push({ id: "nn3", name: "夜勤看護3（連続夜勤OK・月10回）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10, consecutiveNights: true });
+    staff.push({ id: "nn4", name: "夜勤看護4（日曜夜必須・月8回）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 8, mandatoryDow: [0] });
     staff.push({ id: "nn5", name: "夜勤看護5（月5回まで）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 5 });
     const period = autoPeriods.find(function (p) { return String(p.id) === document.getElementById("autoPeriod").value; });
     const startStr = period ? period.start_date : localDateStr(new Date());
@@ -958,7 +958,7 @@
       if (p.offDow && p.offDow.indexOf(dow) >= 0) return false;
       if (p.onlyDow && p.onlyDow.indexOf(dow) < 0) return false;
       const idx = dates.indexOf(dateStr);
-      if (idx > 0 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤") return false;
+      if (idx > 0 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤" && !(p.consecutiveNights && kind === "夜勤")) return false;
       let streak = 0;
       for (let i = idx - 1; i >= 0; i--) {
         const a = assigned[p.id + "|" + dates[i]];
@@ -987,6 +987,17 @@
       return sorted[0] || null;
     }
     const shortages = [];
+    // 必須の夜勤を先に固定（日曜夜必須など）
+    dates.forEach(function (dateStr) {
+      const dow = new Date(dateStr + "T00:00:00").getDay();
+      staff.forEach(function (p) {
+        if (p.mandatoryDow && p.mandatoryDow.indexOf(dow) >= 0 && canWork(p, dateStr, "夜勤")) {
+          assigned[p.id + "|" + dateStr] = "夜勤";
+          nightsCount[p.id]++;
+          workCount[p.id]++;
+        }
+      });
+    });
     dates.forEach(function (dateStr) {
       const dow = new Date(dateStr + "T00:00:00").getDay();
       const care = staff.filter(function (p) { return p.job === "介護"; });
