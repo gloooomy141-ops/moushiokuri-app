@@ -986,6 +986,11 @@
       const sorted = candidates.filter(function (p) { return canWork(p, dateStr, kind); }).sort(function (a, b) {
         const al = a.lastResort ? 1 : 0, bl = b.lastResort ? 1 : 0;
         if (al !== bl) return al - bl;
+        if (kind === "夜勤") {
+          const aOnly = a.kinds.length === 1 && a.kinds[0] === "夜勤" ? 0 : 1;
+          const bOnly = b.kinds.length === 1 && b.kinds[0] === "夜勤" ? 0 : 1;
+          if (aOnly !== bOnly) return aOnly - bOnly;
+        }
         if (kind === "夜勤" && nightsCount[a.id] !== nightsCount[b.id]) return nightsCount[a.id] - nightsCount[b.id];
         return workCount[a.id] - workCount[b.id];
       });
