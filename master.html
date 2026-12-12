@@ -834,7 +834,8 @@
         // 月末に悲惨にならないよう、勤務ペースの割合で満遍なく
         function pace(p) {
           const cap = p.publicHolidays ? dates.length - p.publicHolidays : p.maxPerWeek ? p.maxPerWeek * 4.3 : dates.length * 0.7;
-          return workCount[p.id] / cap;
+          const elapsed = dates.indexOf(dateStr) / dates.length;
+          return workCount[p.id] / cap - elapsed;
         }
         if (kind === "夜勤") {
           const na = nightsCount[a.id] / (a.maxNights || 6), nb = nightsCount[b.id] / (b.maxNights || 6);
@@ -852,7 +853,8 @@
       // 夜勤：介護1＋看護1（看護が無理なら介護2）
       let nightCare = pick(care, dateStr, "夜勤");
       if (nightCare) { assigned[nightCare.id + "|" + dateStr] = "夜勤"; nightsCount[nightCare.id]++; workCount[nightCare.id]++; }
-      let nightNurse = nurses.find(function (p) { return assigned[p.id + "|" + dateStr] === "夜勤"; }) || pick(nurses, dateStr, "夜勤");
+      let nightNurse = nurses.find(function (p) { return assigned[p.id + "|" + dateStr] === "夜勤"; })
+        || (staff.filter(function (p) { return assigned[p.id + "|" + dateStr] === "夜勤"; }).length >= 2 ? null : pick(nurses, dateStr, "夜勤"));
       if (nightNurse && assigned[nightNurse.id + "|" + dateStr] !== "夜勤") { assigned[nightNurse.id + "|" + dateStr] = "夜勤"; nightsCount[nightNurse.id]++; workCount[nightNurse.id]++; }
       else if (!nightNurse && staff.filter(function (p) { return assigned[p.id + "|" + dateStr] === "夜勤"; }).length < 2) {
         const second = pick(care, dateStr, "夜勤");
