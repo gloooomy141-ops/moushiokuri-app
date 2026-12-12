@@ -927,6 +927,7 @@
     staff.push({ id: "dl", name: "遅番派遣（週4）", job: "介護", kinds: ["遅番"], maxStreak: 5, maxNights: 0, maxPerWeek: 4 });
     staff.push({ id: "p9", name: "9-16パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
     staff.push({ id: "p10", name: "10-16:30パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
+    staff.push({ id: "mgr", name: "施設長（不足時）", job: "介護", kinds: [], maxStreak: 5, maxNights: 6, lastResort: true });
     for (let i = 1; i <= 2; i++) staff.push({ id: "nd" + i, name: "日勤看護" + i, job: "看護", kinds: ["日勤"], maxStreak: 5, maxNights: 0 });
     for (let i = 1; i <= 5; i++) staff.push({ id: "nn" + i, name: "夜勤看護" + i, job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10 });
     const period = autoPeriods.find(function (p) { return String(p.id) === document.getElementById("autoPeriod").value; });
@@ -973,6 +974,8 @@
     }
     function pick(candidates, dateStr, kind) {
       const sorted = candidates.filter(function (p) { return canWork(p, dateStr, kind); }).sort(function (a, b) {
+        const al = a.lastResort ? 1 : 0, bl = b.lastResort ? 1 : 0;
+        if (al !== bl) return al - bl;
         if (kind === "夜勤" && nightsCount[a.id] !== nightsCount[b.id]) return nightsCount[a.id] - nightsCount[b.id];
         return workCount[a.id] - workCount[b.id];
       });
