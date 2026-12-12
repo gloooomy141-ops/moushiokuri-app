@@ -105,6 +105,7 @@
 <button type="button" id="mtabManuals">マニュアル</button>
 <button type="button" id="mtabMeals">食事</button>
 <button type="button" id="mtabShifts">シフト</button>
+<button type="button" id="mtabShop">通販請求</button>
 <button type="button" id="mtabFacility">施設</button>
 </div>
 <div id="sectionResidents">
@@ -331,6 +332,13 @@
 <button type="button" id="aggCsvBtn">CSVで出力（Excel用）</button>
 <div id="aggTable"></div>
 <p id="mealsStatus"></p>
+</div>
+<div id="sectionShop" style="display:none">
+<h2>いきいき通販の請求</h2>
+<p class="subtitle">入居者ごとの月次請求額です。単価（税込）が入力された注文だけ集計します。取消の注文は除きます。</p>
+<label>対象年月 <input type="month" id="shopAggMonth"></label>
+<button type="button" id="shopCsvBtn">CSVで出力（Excel用）</button>
+<div id="shopAggTable">読み込み中…</div>
 </div>
 <div id="sectionShifts" style="display:none">
 <h2>シフト・希望休の設定</h2>
@@ -592,7 +600,7 @@
     try { db.channel("dm-badge").on("postgres_changes", { event: "*", schema: "public", table: "dm_messages" }, function () { updateDmBadge(); }).on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, function () { updateDmBadge(); }).subscribe(); } catch (e) {}
   }
   function setMasterTab(name) {
-    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Manuals", "Training", "Meals", "Shifts", "Facility"].forEach(function (t) {
+    ["Target", "Category", "Products", "Supplies", "Accounts", "Committees", "Manuals", "Training", "Meals", "Shifts", "Shop", "Facility"].forEach(function (t) {
       document.getElementById("mtab" + t).classList.toggle("active", t.toLowerCase() === name);
     });
     document.getElementById("sectionResidents").style.display = name === "target" ? "block" : "none";
@@ -606,11 +614,13 @@
     document.getElementById("sectionMeals").style.display = name === "meals" ? "block" : "none";
     document.getElementById("sectionManuals").style.display = name === "manuals" ? "block" : "none";
     document.getElementById("sectionTraining").style.display = name === "training" ? "block" : "none";
+    document.getElementById("sectionShop").style.display = name === "shop" ? "block" : "none";
     if (name === "committees") loadCommittees();
     if (name === "shifts") loadShiftMaster();
     if (name === "meals") { loadFacilitySettings(); loadMealAgg(); }
     if (name === "manuals") loadManualCats();
     if (name === "training") loadTrainingCats();
+    if (name === "shop") loadShopAgg();
     if (name === "category") {
       document.getElementById("masterCategory").value = "category";
       loadMasters();
@@ -627,6 +637,7 @@
   document.getElementById("mtabMeals").addEventListener("click", function () { setMasterTab("meals"); });
   document.getElementById("mtabManuals").addEventListener("click", function () { setMasterTab("manuals"); });
   document.getElementById("mtabTraining").addEventListener("click", function () { setMasterTab("training"); });
+  document.getElementById("mtabShop").addEventListener("click", function () { setMasterTab("shop"); });
   let committeesCache = [];
   function localDateStr(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -816,6 +827,50 @@
     const limit = base.getFullYear() + "-" + String(base.getMonth() + 1).padStart(2, "0") + "-" + String(base.getDate()).padStart(2, "0");
     return dateStr >= limit;
   }
+  function yen(n) { return "¥" + Number(n).toLocaleString("ja-JP"); }
+  let shopAggRows = [];
+  async function loadShopAgg() {
+    const monthEl = document.getElementById("shopAggMonth");
+    if (!monthEl.value) {
+      const now = new Date();
+      monthEl.value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    }
+    const ym = monthEl.value;
+    const { data } = await db.from("shop_orders").select("*").neq("status", "取消").order("order_date", { ascending: true });
+    shopAggRows = (data || []).filter(function (o) { return o.order_date.slice(0, 7) === ym; });
+    const { data: resData } = await db.from("residents").select("name, room").eq("active", true);
+    const roomMap = {};
+    (resData || []).forEach(function (r) { roomMap[r.name] = parseInt(r.room, 10) || 9999; });
+    const perResident = {};
+    shopAggRows.forEach(function (o) {
+      if (o.unit_price == null) return;
+      perResident[o.resident_name] = (perResident[o.resident_name] || 0) + o.unit_price * o.quantity;
+    });
+    const names = Object.keys(perResident).sort(function (a, b) { return (roomMap[a] || 9999) - (roomMap[b] || 9999); });
+    const grand = names.reduce(function (sum, n) { return sum + perResident[n]; }, 0);
+    document.getElementById("shopAggTable").innerHTML = names.length ? names.map(function (name) {
+      const details = shopAggRows.filter(function (o) { return o.resident_name === name; }).map(function (o) {
+        return '<div class="master-row"><span class="master-name">' + o.order_date + " " + escapeHtml(o.item_name) + (o.item_code ? "（" + escapeHtml(o.item_code) + "）" : "") + " ×" + o.quantity + " " + escapeHtml(o.status) + "</span>" + (o.unit_price == null ? "単価未入力" : yen(o.unit_price * o.quantity)) + "</div>";
+      }).join("");
+      return '<div class="summary-box"><b>' + escapeHtml(name) + "：" + yen(perResident[name]) + "</b>" + details + "</div>";
+    }).join("") + '<div class="summary-total">合計請求金額：' + yen(grand) + "</div>"
+      : '<p class="subtitle">この月の請求対象はありません。</p>';
+  }
+  document.getElementById("shopAggMonth").addEventListener("change", loadShopAgg);
+  document.getElementById("shopCsvBtn").addEventListener("click", function () {
+    const ym = document.getElementById("shopAggMonth").value;
+    const esc = function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; };
+    let csv = "注文日,入居者,商品名,申込番号,数量,単価（税込）,金額,状態\n";
+    shopAggRows.forEach(function (o) {
+      csv += [o.order_date, o.resident_name, o.item_name, o.item_code, o.quantity, o.unit_price == null ? "" : o.unit_price, o.unit_price == null ? "" : o.unit_price * o.quantity, o.status].map(esc).join(",") + "\n";
+    });
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "shop-billing-" + ym + ".csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
   async function loadMealAgg() {
     const monthInput = document.getElementById("aggMonth");
     if (!monthInput.value) {

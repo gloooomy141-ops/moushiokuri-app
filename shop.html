@@ -134,6 +134,11 @@
 <button type="button" id="recGenBtn">定期注文を今週分に入れる</button>
 <p id="recGenStatus"></p>
 <div id="recList">読み込み中…</div>
+<h2>購入履歴</h2>
+<label>入居者
+  <select id="histResident"></select>
+</label>
+<div id="histList">読み込み中…</div>
 <h2>月次集計</h2>
 <label>表示する月 <input type="month" id="shopMonth"></label>
 <div class="summary-box">
@@ -350,16 +355,47 @@
     const opts = residents.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("");
     document.getElementById("ordResident").innerHTML = opts;
     document.getElementById("recResident").innerHTML = opts;
+    const histEl = document.getElementById("histResident");
+    const histVal = histEl.value;
+    histEl.innerHTML = opts;
+    if (histVal) histEl.value = histVal;
     const { data: ordData } = await db.from("shop_orders").select("*").order("created_at", { ascending: false });
     orders = ordData || [];
     const { data: recData } = await db.from("shop_recurring").select("*").order("created_at", { ascending: true });
     recurring = recData || [];
+    renderHistory();
     renderOrderList();
     renderChips();
     renderOrders();
     renderRecurring();
     renderMonth();
   }
+  function renderHistory() {
+    const resident = residents.find(function (r) { return r.id === Number(document.getElementById("histResident").value); });
+    const el = document.getElementById("histList");
+    if (!resident) { el.innerHTML = '<p class="subtitle">入居者を選んでください。</p>'; return; }
+    const rows = orders.filter(function (o) { return o.resident_name === resident.name && o.status !== "取消"; });
+    el.innerHTML = rows.length ? rows.map(function (o) {
+      return '<div class="master-row"><span class="master-name">' + itemHtml(o)
+        + '<div class="mc-meta">' + o.order_date + " ／ " + escapeHtml(o.status) + "</div></span>"
+        + '<button type="button" data-reorder="' + o.id + '">もう一度注文</button></div>';
+    }).join("") : '<p class="subtitle">この入居者の購入履歴はありません。</p>';
+    el.querySelectorAll("[data-reorder]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const o = orders.find(function (x) { return x.id === Number(b.dataset.reorder); });
+        if (!confirm(o.resident_name + "さんに「" + o.item_name + "」をもう一度注文しますか？")) return;
+        const { error } = await db.from("shop_orders").insert({
+          resident_id: o.resident_id, resident_name: o.resident_name, item_name: o.item_name,
+          item_code: o.item_code, item_url: o.item_url, quantity: o.quantity, unit_price: o.unit_price,
+          note: "再注文（" + o.order_date + "の購入履歴から）", order_date: localDateStr(new Date()),
+          created_by: currentUserId, created_by_name: currentName
+        });
+        if (error) { alert("登録できませんでした。"); return; }
+        loadAll();
+      });
+    });
+  }
+  document.getElementById("histResident").addEventListener("change", renderHistory);
   function renderOrderList() {
     const pending = orders.filter(function (o) { return o.status === "受付"; });
     const el = document.getElementById("orderList");
