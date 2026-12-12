@@ -954,15 +954,17 @@
       return localDateStr(monday);
     }
     function canWork(p, dateStr, kind) {
-      if (assigned[p.id + "|" + dateStr]) return false;
+      const cur = assigned[p.id + "|" + dateStr];
+      const nightOnly = p.kinds.length === 1 && p.kinds[0] === "夜勤";
+      if (cur && !(cur === "明け" && kind === "夜勤" && (p.consecutiveNights || nightOnly))) return false;
       if (p.kinds.length && p.kinds.indexOf(kind) < 0) return false;
       const dow = new Date(dateStr + "T00:00:00").getDay();
       if (p.offDow && p.offDow.indexOf(dow) >= 0) return false;
       if (p.onlyDow && p.onlyDow.indexOf(dow) < 0) return false;
       const idx = dates.indexOf(dateStr);
       if (idx > 0 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤" && !(p.consecutiveNights && kind === "夜勤")) return false;
-      // 連続夜勤は2回まで
-      if (p.consecutiveNights && kind === "夜勤" && idx >= 2 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤" && assigned[p.id + "|" + dates[idx - 2]] === "夜勤") return false;
+      // 連続夜勤は2回まで（夜勤看護・夜勤専従介護）
+      if (kind === "夜勤" && (p.consecutiveNights || nightOnly) && idx >= 2 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤" && assigned[p.id + "|" + dates[idx - 2]] === "夜勤") return false;
       // 常勤介護は夜勤明けの次の日は休みか夜勤のみ
       if (p.publicHolidays && idx >= 2 && assigned[p.id + "|" + dates[idx - 2]] === "夜勤" && kind !== "夜勤") return false;
       let streak = 0;
