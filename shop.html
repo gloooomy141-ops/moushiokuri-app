@@ -94,21 +94,8 @@
   <label>入居者
     <select id="ordResident"></select>
   </label>
-  <label>商品名
-    <input type="text" id="ordItem" placeholder="例：やわらか靴下 3足組">
-  </label>
-  <label>商品URL（任意）
-    <input type="text" id="ordUrl" placeholder="https://store.iki-iki-online.jp/...">
-  </label>
-  <label>数量
-    <input type="number" id="ordQty" value="1" min="1" step="1">
-  </label>
-  <label>単価（分かれば・円）
-    <input type="number" id="ordPrice" min="0" step="1" placeholder="未入力でもOK">
-  </label>
-  <label>メモ
-    <input type="text" id="ordNote" placeholder="サイズ・色など">
-  </label>
+  <div id="ordItems"></div>
+  <button type="button" id="ordAddItemBtn">商品を追加する</button>
   <label>注文日
     <input type="date" id="ordDate">
   </label>
@@ -510,27 +497,51 @@
     }).join("") : '<p class="subtitle">この月の請求対象はありません（単価未入力の注文は含まれません）。</p>';
   }
   document.getElementById("shopMonth").addEventListener("change", renderMonth);
+  function ordItemRowHtml() {
+    return '<div class="summary-box" data-ord-row>'
+      + '<label>商品名 <input type="text" data-f="item" placeholder="例：やわらか靴下 3足組"></label>'
+      + '<label>商品URL（任意） <input type="text" data-f="url" placeholder="https://store.iki-iki-online.jp/..."></label>'
+      + '<label>数量 <input type="number" data-f="qty" value="1" min="1" step="1"></label>'
+      + '<label>単価（分かれば・円） <input type="number" data-f="price" min="0" step="1" placeholder="未入力でもOK"></label>'
+      + '<label>メモ <input type="text" data-f="note" placeholder="サイズ・色など"></label>'
+      + '<button type="button" data-remove-row>この商品を外す</button></div>';
+  }
+  function bindOrdRows() {
+    document.querySelectorAll("[data-remove-row]").forEach(function (b) {
+      b.onclick = function () { b.closest("[data-ord-row]").remove(); };
+    });
+  }
+  document.getElementById("ordAddItemBtn").addEventListener("click", function () {
+    document.getElementById("ordItems").insertAdjacentHTML("beforeend", ordItemRowHtml());
+    bindOrdRows();
+  });
+  document.getElementById("ordItems").innerHTML = ordItemRowHtml();
+  bindOrdRows();
   document.getElementById("ordSaveBtn").addEventListener("click", async function () {
     const st = document.getElementById("ordStatus");
     const resident = residents.find(function (r) { return r.id === Number(document.getElementById("ordResident").value); });
-    const item = document.getElementById("ordItem").value.trim();
-    if (!resident || !item) { st.textContent = "入居者と商品名を入力してください。"; return; }
-    const price = document.getElementById("ordPrice").value;
-    const { error } = await db.from("shop_orders").insert({
-      resident_id: resident.id, resident_name: resident.name, item_name: item,
-      item_url: document.getElementById("ordUrl").value.trim(),
-      quantity: Math.max(1, parseInt(document.getElementById("ordQty").value, 10) || 1),
-      unit_price: price === "" ? null : Math.max(0, parseInt(price, 10) || 0),
-      note: document.getElementById("ordNote").value.trim(),
-      order_date: document.getElementById("ordDate").value || localDateStr(new Date()),
-      created_by: currentUserId, created_by_name: currentName
+    if (!resident) { st.textContent = "入居者を選んでください。"; return; }
+    const rows = [];
+    document.querySelectorAll("[data-ord-row]").forEach(function (row) {
+      const item = row.querySelector('[data-f="item"]').value.trim();
+      if (!item) return;
+      const price = row.querySelector('[data-f="price"]').value;
+      rows.push({
+        resident_id: resident.id, resident_name: resident.name, item_name: item,
+        item_url: row.querySelector('[data-f="url"]').value.trim(),
+        quantity: Math.max(1, parseInt(row.querySelector('[data-f="qty"]').value, 10) || 1),
+        unit_price: price === "" ? null : Math.max(0, parseInt(price, 10) || 0),
+        note: row.querySelector('[data-f="note"]').value.trim(),
+        order_date: document.getElementById("ordDate").value || localDateStr(new Date()),
+        created_by: currentUserId, created_by_name: currentName
+      });
     });
+    if (!rows.length) { st.textContent = "商品名を入力してください。"; return; }
+    const { error } = await db.from("shop_orders").insert(rows);
     if (error) { st.textContent = isNetworkError(error) ? "つながりません。紙に書いておいてください。" : "保存できませんでした。"; return; }
-    st.textContent = "登録しました。";
-    document.getElementById("ordItem").value = "";
-    document.getElementById("ordUrl").value = "";
-    document.getElementById("ordNote").value = "";
-    document.getElementById("ordPrice").value = "";
+    st.textContent = rows.length + " 件登録しました。";
+    document.getElementById("ordItems").innerHTML = ordItemRowHtml();
+    bindOrdRows();
     document.getElementById("orderBox").open = false;
     loadAll();
   });
