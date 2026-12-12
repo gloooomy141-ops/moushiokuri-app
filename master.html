@@ -853,7 +853,7 @@
       let nightCare = pick(care, dateStr, "夜勤");
       if (nightCare) { assigned[nightCare.id + "|" + dateStr] = "夜勤"; nightsCount[nightCare.id]++; workCount[nightCare.id]++; }
       let nightNurse = nurses.find(function (p) { return assigned[p.id + "|" + dateStr] === "夜勤"; }) || pick(nurses, dateStr, "夜勤");
-      if (nightNurse && !assigned[nightNurse.id + "|" + dateStr]) { assigned[nightNurse.id + "|" + dateStr] = "夜勤"; nightsCount[nightNurse.id]++; workCount[nightNurse.id]++; }
+      if (nightNurse && assigned[nightNurse.id + "|" + dateStr] !== "夜勤") { assigned[nightNurse.id + "|" + dateStr] = "夜勤"; nightsCount[nightNurse.id]++; workCount[nightNurse.id]++; }
       else if (!nightNurse && staff.filter(function (p) { return assigned[p.id + "|" + dateStr] === "夜勤"; }).length < 2) {
         const second = pick(care, dateStr, "夜勤");
         if (second) { assigned[second.id + "|" + dateStr] = "夜勤"; nightsCount[second.id]++; workCount[second.id]++; }
