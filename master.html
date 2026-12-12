@@ -923,7 +923,7 @@
     for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i, job: "介護", kinds: [], maxStreak: 5, maxNights: 6 });
     staff.push({ id: "cn", name: "夜勤専従介護", job: "介護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12 });
     staff.push({ id: "pe", name: "早番パート", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0 });
-    staff.push({ id: "d1", name: "派遣", job: "介護", kinds: [], maxStreak: 5, maxNights: 6 });
+    staff.push({ id: "d1", name: "早番派遣", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0 });
     staff.push({ id: "dl", name: "遅番派遣（週4）", job: "介護", kinds: ["遅番"], maxStreak: 5, maxNights: 0, maxPerWeek: 4 });
     staff.push({ id: "p9", name: "9-16パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
     staff.push({ id: "p10", name: "10-16:30パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
