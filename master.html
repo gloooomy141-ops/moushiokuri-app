@@ -929,7 +929,7 @@
     staff.push({ id: "p10", name: "10-16:30パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
     staff.push({ id: "mgr", name: "施設長（不足時）", job: "介護", kinds: [], maxStreak: 5, maxNights: 6, lastResort: true });
     for (let i = 1; i <= 2; i++) staff.push({ id: "nd" + i, name: "日勤看護" + i, job: "看護", kinds: ["日勤"], maxStreak: 5, maxNights: 0 });
-    staff.push({ id: "nn1", name: "夜勤看護1（掛け持ち週3）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12, maxPerWeek: 3 });
+    staff.push({ id: "nn1", name: "夜勤看護1（掛け持ち月3）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 3 });
     staff.push({ id: "nn2", name: "夜勤看護2（土曜夜のみ）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 6, onlyDow: [6] });
     staff.push({ id: "nn3", name: "夜勤看護3（連続夜勤OK・月10回）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10, consecutiveNights: true });
     staff.push({ id: "nn4", name: "夜勤看護4（日曜夜必須・月8回）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 8, mandatoryDow: [0] });
