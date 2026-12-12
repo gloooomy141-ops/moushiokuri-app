@@ -213,9 +213,10 @@
 <label id="vExternalWrap">または外部リンク（e-ラーニング等の受講ページ） <input type="text" id="vExternal" placeholder="https://..."></label>
 <label id="vFileWrap">または動画ファイル（mp4など） <input type="file" id="vFile" accept="video/*"></label>
 <label>説明 <textarea id="vDesc" rows="3"></textarea></label>
-<h3>理解度チェック問題（任意・最大5問）</h3>
+<div id="qSection"><h3>理解度チェック問題（任意・最大5問）</h3>
 <div id="qEditors"></div>
 <button type="button" id="addQBtn">問題を追加する</button>
+</div>
 <button type="button" id="vAddBtn">登録する</button>
 <p id="vStatus"></p>
 </details>
@@ -488,6 +489,7 @@
       document.getElementById("staffSelect").innerHTML = roster.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.name) + "</option>"; }).join("");
       document.getElementById("staffSelect").value = viewUserId;
     }
+    toggleQSection();
     renderChips();
     renderList();
     renderMyPlan();
@@ -683,6 +685,12 @@
     });
     return out;
   }
+  function toggleQSection() {
+    const catId = Number(document.getElementById("vCategory").value);
+    const cat = categories.find(function (c) { return c.id === catId; });
+    document.getElementById("qSection").style.display = (cat && cat.statutory) ? "block" : "none";
+  }
+  document.getElementById("vCategory").addEventListener("change", toggleQSection);
   document.getElementById("addQBtn").addEventListener("click", function () {
     const box = document.getElementById("qEditors");
     const n = box.querySelectorAll("[data-qeditor]").length;
@@ -738,11 +746,12 @@
       + '<label>YouTubeのURL <input type="text" id="eYoutube" value="' + escapeHtml(v.youtube_url || "") + '"></label>'
       + '<label>外部リンク <input type="text" id="eExternal" value="' + escapeHtml(v.external_url || "") + '"></label>'
       + '<label>説明 <textarea id="eDesc" rows="3">' + escapeHtml(v.description) + "</textarea></label>"
-      + "<h3>理解度チェック問題</h3><div id=\"eQEditors\">" + qs.map(function (q, i) { return qEditorHtml(q, i); }).join("") + "</div>"
-      + '<button type="button" id="eAddQBtn">問題を追加する</button>'
+      + (v.statutory ? "<h3>理解度チェック問題</h3><div id=\"eQEditors\">" + qs.map(function (q, i) { return qEditorHtml(q, i); }).join("") + "</div>"
+      + '<button type="button" id="eAddQBtn">問題を追加する</button>' : '<div id="eQEditors" style="display:none"></div>')
       + '<button type="button" id="eSaveBtn">保存する</button><p id="eStatus"></p>';
     bindQEditors(box);
-    document.getElementById("eAddQBtn").addEventListener("click", function () {
+    const eAddBtn = document.getElementById("eAddQBtn");
+    if (eAddBtn) eAddBtn.addEventListener("click", function () {
       const c = document.getElementById("eQEditors");
       const n = c.querySelectorAll("[data-qeditor]").length;
       if (n >= 5) return;
