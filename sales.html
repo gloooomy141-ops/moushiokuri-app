@@ -210,6 +210,7 @@
     const feat = {
       meals: map.feature_meals !== "false",
       sales: map.feature_sales !== "false",
+      shop: map.feature_shop !== "false",
       supplies: map.feature_supplies !== "false",
       chat: map.feature_chat !== "false",
       thanks: map.feature_thanks !== "false",
@@ -220,9 +221,9 @@
       minutes: map.feature_minutes !== "false",
       shifts: map.feature_shifts !== "false"
     };
-    let order = ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"];
+    let order = ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"];
     try { const parsed = JSON.parse(map.menu_order || "[]"); if (Array.isArray(parsed) && parsed.length) order = parsed; } catch (e) {}
-    ["handovers", "minutes", "shifts", "meals", "sales", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    ["handovers", "minutes", "shifts", "meals", "sales", "shop", "chat", "thanks", "tasks", "manuals", "training", "technique", "supplies", "master"].forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     window.__features = feat;
     window.__menuOrder = order;
     const nav = document.querySelector(".app-nav");
@@ -233,6 +234,7 @@
         shifts: { href: "shifts.html", label: "シフト" },
         meals: { href: "meals.html", label: "食事" },
         sales: { href: "sales.html", label: "販売" },
+        shop: { href: "shop.html", label: "通販" },
         chat: { href: "dm.html", label: "DM", badge: true },
         tasks: { href: "dm.html#tasks", label: "タスク" },
         manuals: { href: "manuals.html", label: "マニュアル" },
@@ -248,7 +250,7 @@
       const ordered = order.filter(function (k) { return navItems.indexOf(k) >= 0 && NAV_DEFS[k]; });
       if (ordered.indexOf("portal") < 0) ordered.push("portal");
       if (ordered.indexOf("master") < 0) ordered.push("master");
-      const featureOf = { minutes: feat.minutes, shifts: feat.shifts, meals: feat.meals, sales: feat.sales, supplies: feat.supplies, chat: feat.chat };
+      const featureOf = { minutes: feat.minutes, shifts: feat.shifts, meals: feat.meals, sales: feat.sales, shop: feat.shop, supplies: feat.supplies, chat: feat.chat };
       nav.innerHTML = ordered.filter(function (k) { return featureOf[k] !== false; }).map(function (k) {
         const d = NAV_DEFS[k];
         const active = d.href === page ? ' class="active"' : "";
