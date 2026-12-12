@@ -928,7 +928,7 @@
     };
     // 匿名ダミー構成（実名は使わない）
     const staff = [];
-    for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i + "（公休10）", job: "介護", kinds: [], maxStreak: 5, maxNights: 5, publicHolidays: 10 });
+    for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i + "（公休10）", job: "介護", kinds: [], maxStreak: 5, maxNights: 4, publicHolidays: 10 });
     staff.push({ id: "cn", name: "夜勤専従介護", job: "介護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12 });
     staff.push({ id: "pe", name: "早番パート（日曜休み）", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0, offDow: [0] });
     staff.push({ id: "d1", name: "早番派遣", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0 });
