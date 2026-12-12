@@ -94,6 +94,10 @@
   <label>入居者
     <select id="ordResident"></select>
   </label>
+  <label>カタログから選ぶ（商品名・申込番号で検索）
+    <input type="text" id="catalogSearch" placeholder="例：歯磨き / IB0171">
+  </label>
+  <div id="catalogResults"></div>
   <div id="ordItems"></div>
   <button type="button" id="ordAddItemBtn">商品を追加する</button>
   <label>注文日
@@ -322,6 +326,7 @@
   let residents = [];
   let orders = [];
   let recurring = [];
+  let catalog = [];
   let statusFilter = "";
   function localDateStr(d) {
     const dt = new Date(d);
@@ -363,6 +368,8 @@
     orders = ordData || [];
     const { data: recData } = await db.from("shop_recurring").select("*").order("created_at", { ascending: true });
     recurring = recData || [];
+    const { data: catData } = await db.from("shop_items").select("*").order("item_name", { ascending: true });
+    catalog = catData || [];
     renderHistory();
     renderOrderList();
     renderChips();
@@ -552,6 +559,35 @@
       b.onclick = function () { b.closest("[data-ord-row]").remove(); };
     });
   }
+  function renderCatalog() {
+    const kw = document.getElementById("catalogSearch").value.trim();
+    const el = document.getElementById("catalogResults");
+    if (!kw) { el.innerHTML = ""; return; }
+    const hits = catalog.filter(function (c) { return (c.item_name + c.item_code).indexOf(kw) >= 0; }).slice(0, 10);
+    el.innerHTML = hits.length ? hits.map(function (c) {
+      return '<div class="master-row"><span class="master-name"><b>' + escapeHtml(c.item_name) + "</b>" + (c.item_code ? "（" + escapeHtml(c.item_code) + "）" : "") + (c.unit_price != null ? " " + yen(c.unit_price) : "") + '</span><button type="button" data-catalog="' + c.id + '">この商品を追加</button></div>';
+    }).join("") : '<p class="subtitle">カタログにありません。下の欄に直接入力してください（登録すると次回から選べます）。</p>';
+    el.querySelectorAll("[data-catalog]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const c = catalog.find(function (x) { return x.id === Number(b.dataset.catalog); });
+        let row = null;
+        document.querySelectorAll("[data-ord-row]").forEach(function (r) { if (!row && !r.querySelector('[data-f="item"]').value.trim()) row = r; });
+        if (!row) {
+          document.getElementById("ordItems").insertAdjacentHTML("beforeend", ordItemRowHtml());
+          bindOrdRows();
+          const rows = document.querySelectorAll("[data-ord-row]");
+          row = rows[rows.length - 1];
+        }
+        row.querySelector('[data-f="item"]').value = c.item_name;
+        row.querySelector('[data-f="code"]').value = c.item_code || "";
+        row.querySelector('[data-f="url"]').value = c.item_url || "";
+        row.querySelector('[data-f="price"]').value = c.unit_price == null ? "" : c.unit_price;
+        document.getElementById("catalogSearch").value = "";
+        renderCatalog();
+      });
+    });
+  }
+  document.getElementById("catalogSearch").addEventListener("input", renderCatalog);
   document.getElementById("ordAddItemBtn").addEventListener("click", function () {
     document.getElementById("ordItems").insertAdjacentHTML("beforeend", ordItemRowHtml());
     bindOrdRows();
@@ -581,6 +617,14 @@
     if (!rows.length) { st.textContent = "商品名を入力してください。"; return; }
     const { error } = await db.from("shop_orders").insert(rows);
     if (error) { st.textContent = isNetworkError(error) ? "つながりません。紙に書いておいてください。" : "保存できませんでした。"; return; }
+    for (const r of rows) {
+      const existing = catalog.find(function (c) { return (r.item_code && c.item_code === r.item_code) || c.item_name === r.item_name; });
+      if (existing) {
+        await db.from("shop_items").update({ item_name: r.item_name, item_code: r.item_code || existing.item_code, item_url: r.item_url || existing.item_url, unit_price: r.unit_price == null ? existing.unit_price : r.unit_price, updated_at: new Date().toISOString() }).eq("id", existing.id);
+      } else {
+        await db.from("shop_items").insert({ item_code: r.item_code, item_name: r.item_name, item_url: r.item_url, unit_price: r.unit_price });
+      }
+    }
     st.textContent = rows.length + " 件登録しました。";
     document.getElementById("ordItems").innerHTML = ordItemRowHtml();
     bindOrdRows();
