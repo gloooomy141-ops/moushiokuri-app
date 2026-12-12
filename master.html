@@ -965,8 +965,8 @@
       if (idx > 0 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤" && !(p.consecutiveNights && kind === "夜勤")) return false;
       // 連続夜勤は2回まで（夜勤看護・夜勤専従介護）
       if (kind === "夜勤" && (p.consecutiveNights || nightOnly) && idx >= 2 && assigned[p.id + "|" + dates[idx - 1]] === "夜勤" && assigned[p.id + "|" + dates[idx - 2]] === "夜勤") return false;
-      // 夜勤→明けの次の日は休み（夜明夜明の連発防止）
-      if (kind === "夜勤" && idx >= 2 && assigned[p.id + "|" + dates[idx - 2]] === "夜勤" && assigned[p.id + "|" + dates[idx - 1]] === "明け") return false;
+      // 夜勤→明けの次の日は休み（夜明夜明の連発防止）。ただし夜夜明→夜はOK
+      if (kind === "夜勤" && idx >= 2 && assigned[p.id + "|" + dates[idx - 2]] === "夜勤" && assigned[p.id + "|" + dates[idx - 1]] === "明け" && !(idx >= 3 && assigned[p.id + "|" + dates[idx - 3]] === "夜勤")) return false;
       // 常勤介護は夜勤明けの次の日は休みか夜勤のみ
       if (p.publicHolidays && idx >= 2 && assigned[p.id + "|" + dates[idx - 2]] === "夜勤" && kind !== "夜勤") return false;
       let streak = 0;
