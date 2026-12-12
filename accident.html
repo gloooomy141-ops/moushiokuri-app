@@ -206,7 +206,7 @@
 
 <div id="detailView" style="display:none">
 <button type="button" id="backBtn" class="no-print">← 一覧へ戻る</button>
-<button type="button" id="printBtn" class="no-print">印刷する</button>
+<a id="printBtn" class="no-print" href="accidentslip.html" target="_blank" style="padding:10px 16px;font-weight:bold;border:1px solid #999;border-radius:8px;text-decoration:none;color:inherit">事故報告書を印刷する</a>
 <div id="detailContent"></div>
 </div>
 <nav class="app-nav">
@@ -776,6 +776,7 @@
 
   function openDetail(id) {
     currentDetailId = id;
+    document.getElementById("printBtn").href = "accidentslip.html?id=" + id;
     document.getElementById("listView").style.display = "none";
     document.getElementById("detailView").style.display = "block";
     renderDetail();
@@ -786,7 +787,7 @@
     document.getElementById("listView").style.display = "block";
     renderList();
   });
-  document.getElementById("printBtn").addEventListener("click", function () { window.print(); });
+  // print opens accidentslip.html
   function detailRow(label, value) {
     return '<div class="master-row"><span class="master-name">' + label + '</span><span>' + escapeHtml(value || "—") + "</span></div>";
   }
@@ -829,7 +830,10 @@
       + "<h3>対策・振り返り</h3>"
       + '<div class="summary-box"><b>発生原因の分析</b><div>' + escapeHtml(a.cause || "（未記入）") + "</div></div>"
       + '<div class="summary-box"><b>再発防止策</b><div>' + escapeHtml(a.prevention || "（未記入）") + "</div></div>"
-      + (isMine(a) ? '<div class="no-print"><label>発生原因の分析 <textarea id="dCause" rows="3">' + escapeHtml(a.cause || "") + '</textarea></label><label>再発防止策 <textarea id="dPrevention" rows="3">' + escapeHtml(a.prevention || "") + '</textarea></label><button type="button" id="saveCauseBtn">対策・振り返りを保存する</button></div>' : "")
+      + detailRow("要因（チェック）", a.cause_tags)
+      + detailRow("対応（チェック）", a.response_tags)
+      + detailRow("カンファレンス", a.conference)
+      + (isMine(a) ? '<div class="no-print"><div>要因（複数選択可）</div><div id="dCauseTags" class="chip-row"></div><div>対応（複数選択可）</div><div id="dResponseTags" class="chip-row"></div><label>発生原因の分析 <textarea id="dCause" rows="3">' + escapeHtml(a.cause || "") + '</textarea></label><label>再発防止策 <textarea id="dPrevention" rows="3">' + escapeHtml(a.prevention || "") + '</textarea></label><label>カンファレンスの必要性 <select id="dConference"><option value="">未選択</option><option value="必要">必要</option><option value="不要">不要</option></select></label><label>家族への説明方法 <select id="dFamilyMethod"><option value="">未選択</option><option value="面会">面会</option><option value="電話">電話</option></select></label><button type="button" id="saveCauseBtn">対策・振り返りを保存する</button></div>' : "")
       + "<h3>閲覧確認（既読）</h3>"
       + '<p class="subtitle">確認済み ' + confs.length + " / " + roster.length + "名</p>"
       + (!a.is_draft && !mine ? '<button type="button" id="confirmBtn" class="no-print">確認しました（既読）</button>' : "")
@@ -850,11 +854,19 @@
       loadAll();
     });
     const saveCauseBtn = document.getElementById("saveCauseBtn");
-    if (saveCauseBtn) saveCauseBtn.addEventListener("click", async function () {
-      await db.from("accidents").update({ cause: document.getElementById("dCause").value.trim(), prevention: document.getElementById("dPrevention").value.trim(), updated_at: new Date().toISOString() }).eq("id", a.id);
+    if (saveCauseBtn) {
+      const causeTagSet = new Set(a.cause_tags ? a.cause_tags.split("、") : []);
+      const responseTagSet = new Set(a.response_tags ? a.response_tags.split("、") : []);
+      renderChips("dCauseTags", ["見守り不足", "知識・技術不足", "ルール不遵守", "情報不足", "環境・設備", "設備・点検不足", "人的問題", "その他"], causeTagSet, true);
+      renderChips("dResponseTags", ["様子観察", "湿布", "冷却", "傷の処置", "吐かせる", "吸引", "受診", "その他"], responseTagSet, true);
+      document.getElementById("dConference").value = a.conference || "";
+      document.getElementById("dFamilyMethod").value = a.family_method || "";
+      saveCauseBtn.addEventListener("click", async function () {
+      await db.from("accidents").update({ cause: document.getElementById("dCause").value.trim(), prevention: document.getElementById("dPrevention").value.trim(), cause_tags: Array.from(causeTagSet).join("、"), response_tags: Array.from(responseTagSet).join("、"), conference: document.getElementById("dConference").value, family_method: document.getElementById("dFamilyMethod").value, updated_at: new Date().toISOString() }).eq("id", a.id);
       await logAction(a.id, "対策記入", a.resident_name + "／" + a.severity);
       loadAll();
-    });
+      });
+    }
     document.getElementById("commentBtn").addEventListener("click", async function () {
       const v = document.getElementById("commentInput").value.trim();
       if (!v) return;

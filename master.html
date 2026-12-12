@@ -1287,6 +1287,9 @@
         const allergy = prompt("アレルギー（空欄でなし）", r.allergy || ""); if (allergy === null) return;
         const mealNote = prompt("食事メモ（空欄でなし）", r.meal_note || ""); if (mealNote === null) return;
         const service = prompt("食事提供（する/しない）", r.meal_service ? "する" : "しない"); if (service === null) return;
+        const gender = prompt("性別（男/女、空欄で未設定）", r.gender || ""); if (gender === null) return;
+        const birth = prompt("生年月日（例：1940-05-01、空欄で未設定）", r.birth_date || ""); if (birth === null) return;
+        const mobility = prompt("移動方法（独歩/歩行器移動/杖歩行/車椅子移動/その他）", r.mobility || ""); if (mobility === null) return;
         const { error } = await db.from("residents").update({
           name: name.trim() || r.name,
           room: room.trim(),
@@ -1294,7 +1297,10 @@
           meal_form: mealForm.trim() || r.meal_form,
           allergy: allergy.trim(),
           meal_note: mealNote.trim(),
-          meal_service: service.trim() !== "しない"
+          meal_service: service.trim() !== "しない",
+          gender: gender.trim(),
+          birth_date: birth.trim() ? birth.trim() : null,
+          mobility: mobility.trim()
         }).eq("id", r.id);
         if (error) { alert("エラー: " + error.message); return; }
         loadResidents();

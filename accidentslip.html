@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>事故報告書（申し送り練習）</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#d32f2f">
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 16px; background: #f0ede6; }
+  .toolbar { max-width: 800px; margin: 0 auto 12px; display: flex; gap: 8px; }
+  .toolbar button, .toolbar a { padding: 10px 16px; font-size: 15px; font-weight: bold; border-radius: 8px; border: 1px solid #999999; background: #ffffff; color: #000000; text-decoration: none; }
+  .toolbar .print-btn { background: #14532d; color: #ffffff; border-color: #14532d; }
+  .slip { background: #ffffff; color: #000000; max-width: 800px; margin: 0 auto 16px; padding: 18px; }
+  .slip .head-row { display: flex; gap: 12px; align-items: flex-start; }
+  .slip h1 { font-size: 22px; letter-spacing: 8px; margin: 0; border: 2px solid #000000; padding: 8px 18px; }
+  .slip .facility { font-size: 13px; margin-top: 6px; }
+  .slip table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .slip th, .slip td { border: 1px solid #333333; padding: 5px 7px; vertical-align: top; }
+  .slip th { background: #d9ead3; width: 84px; text-align: left; font-weight: bold; }
+  .slip .stamp-table th { background: #ffffff; width: auto; text-align: center; font-size: 11px; }
+  .slip .stamp-table td { height: 44px; }
+  .slip .name-cell { font-size: 17px; font-weight: bold; }
+  .slip .checks { font-size: 12px; line-height: 1.7; }
+  .slip .text-box { min-height: 54px; white-space: pre-wrap; }
+  .slip .text-box-lg { min-height: 84px; white-space: pre-wrap; }
+  @page { size: A4 portrait; margin: 10mm; }
+  @media print {
+    body { background: #ffffff; padding: 0; }
+    .toolbar { display: none; }
+    .slip { max-width: none; margin: 0; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <a href="accident.html">← 事故報告へ戻る</a>
+  <button type="button" class="print-btn" id="printBtn">印刷する</button>
+</div>
+<div id="slipBox">読み込み中…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = "https://ujusnnxdtjfzdrbfnlbe.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_CvtgujkVFgaA0S--Ma_Cng_p68a4vBv";
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js"); }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>\"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function jpDateTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "年" + p(d.getMonth() + 1) + "月" + p(d.getDate()) + "日 " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function ageOf(birthDate, at) {
+    if (!birthDate) return "";
+    const b = new Date(birthDate), d = at ? new Date(at) : new Date();
+    let age = d.getFullYear() - b.getFullYear();
+    if (d.getMonth() < b.getMonth() || (d.getMonth() === b.getMonth() && d.getDate() < b.getDate())) age--;
+    return age + "歳";
+  }
+  function checks(options, selectedText, map) {
+    const selected = (selectedText || "").split("、");
+    return '<div class="checks">' + options.map(function (o) {
+      const key = map && map[o] ? map[o] : o;
+      const on = selected.indexOf(key) >= 0 || selected.indexOf(o) >= 0;
+      return (on ? "■" : "□") + escapeHtml(o);
+    }).join("　") + "</div>";
+  }
+  document.getElementById("printBtn").addEventListener("click", function () { window.print(); });
+
+  (async function () {
+    const { data: sessionData } = await db.auth.getSession();
+    if (!sessionData.session) { location.href = "login.html"; return; }
+    const id = Number(new URLSearchParams(location.search).get("id"));
+    const { data: a } = await db.from("accidents").select("*").eq("id", id).single();
+    const box = document.getElementById("slipBox");
+    if (!a) { box.innerHTML = "<p>報告が見つかりません。</p>"; return; }
+    let resident = null;
+    if (a.resident_id) {
+      const { data } = await db.from("residents").select("*").eq("id", a.resident_id).single();
+      resident = data;
+    }
+    const r = resident || {};
+    box.innerHTML = '<div class="slip">'
+      + '<div class="head-row"><div><h1>事故報告書</h1><div class="facility">サナサンテ入谷</div></div>'
+      + '<table class="stamp-table"><tr><th>理事長</th><th>副施設長</th><th>事務局長</th><th>所長</th><th>担当</th><th>受付</th></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></table></div>'
+      + "<table>"
+      + '<tr><th>本人氏名</th><td class="name-cell">' + escapeHtml(a.resident_name) + ' 様</td><td>' + escapeHtml(r.gender || "") + "</td><td>" + ageOf(r.birth_date, a.occurred_at) + "</td><td>区分：" + escapeHtml(r.care_level || "") + "</td>"
+      + '<th>移動</th><td>' + checks(["独歩", "歩行器", "杖歩行", "車椅子", "その他"], r.mobility || a.care_content, { "歩行器": "歩行器移動", "車椅子": "車椅子移動" }) + "</td></tr>"
+      + '<tr><th>報告者</th><td colspan="3">' + escapeHtml(a.created_by_name) + "</td><th>発生（発見）日時</th><td colspan=\"2\">" + jpDateTime(a.occurred_at) + "</td></tr>"
+      + '<tr><th>場所</th><td colspan="6">' + checks(["居室", "トイレ（居室）", "食堂", "風呂場", "エレベーター", "玄関", "その他"], a.place) + (a.place ? '<div>発生場所：' + escapeHtml(a.place) + (a.floor ? "（" + escapeHtml(a.floor) + (a.room ? " " + escapeHtml(a.room) : "") + "）" : "") + "</div>" : "") + "</td></tr>"
+      + '<tr><th>種別</th><td colspan="6">' + checks(["転倒", "転落", "誤嚥", "誤薬", "離設", "皮膚損傷", "トラブル", "器物破損", "その他"], a.event_type) + '<div>分類：' + escapeHtml(a.severity) + "</div></td></tr>"
+      + '<tr><th>状況</th><td colspan="6"><div class="text-box-lg">' + escapeHtml(a.situation) + "</div></td></tr>"
+      + '<tr><th>症状</th><td colspan="4">' + checks(["無傷", "表皮剥離", "打撲", "骨折", "擦過", "切傷", "内出血", "捻挫", "火傷", "脱臼", "その他"], a.injury, { "無傷": "なし", "骨折": "骨折疑い", "擦過": "擦り傷", "切傷": "切り傷" }) + '</td><th>部位</th><td>' + escapeHtml(a.injury) + "</td></tr>"
+      + '<tr><th>対応</th><td colspan="6">' + checks(["様子観察", "湿布", "冷却", "傷の処置", "吐かせる", "吸引", "受診", "その他"], a.response_tags || ((a.injury || "").indexOf("受診") >= 0 || (a.injury || "").indexOf("入院") >= 0 ? "受診" : "その他")) + '<div class="text-box">' + escapeHtml(a.immediate_response) + "</div></td></tr>"
+      + '<tr><th>要因・原因</th><td colspan="6">' + checks(["見守り不足", "知識・技術不足", "ルール不遵守", "情報不足", "環境・設備", "設備・点検不足", "人的問題", "その他"], a.cause_tags) + '<div class="text-box">' + escapeHtml(a.cause) + "</div></td></tr>"
+      + '<tr><th>事故防止対策</th><td colspan="6"><div class="text-box-lg">' + escapeHtml(a.prevention) + "</div></td></tr>"
+      + '<tr><th>カンファレンス</th><td colspan="6">必要性について　' + (a.conference === "必要" ? "■必要　□不要" : (a.conference === "不要" ? "□必要　■不要" : "□必要　□不要")) + (a.conference === "必要" ? "　職員会議にて周知（適切な介助方法について再確認する）" : "") + "</td></tr>"
+      + '<tr><th>家族への説明</th><td colspan="6">'
+      + "<div>連絡状況：" + escapeHtml(a.family_status) + "　" + jpDateTime(a.family_at) + "</div>"
+      + "<div>説明方法：" + (a.family_method === "面会" ? "■面会　□電話" : (a.family_method === "電話" ? "□面会　■電話" : "□面会　□電話")) + "　説明職員：" + escapeHtml(a.family_by) + "　続柄：" + escapeHtml(a.family_partner) + "</div>"
+      + '<div class="text-box">' + escapeHtml(a.family_reaction) + "</div></td></tr>"
+      + "</table></div>";
+  })();
+</script>
+</body>
+</html>
