@@ -118,6 +118,9 @@
   .ws-table .ws-cell { cursor: pointer; user-select: none; }
   .ws-table .ws-off .ws-staff { color: #999999; }
   .ws-table .ws-sub { font-size: 9px; height: 14px; white-space: nowrap; overflow: visible; text-align: left; color: #075985; }
+  .ws-table .ws-block { text-align: left; vertical-align: top; padding: 3px 4px; height: 40px; }
+  .ws-block-code { font-weight: bold; font-size: 13px; line-height: 1.2; }
+  .ws-block-detail { font-size: 10px; line-height: 1.2; white-space: nowrap; }
   .ws-kind { display: inline-block; margin-left: 4px; background: #14532d; color: #ffffff; border-radius: 4px; padding: 0 4px; font-size: 11px; }
   #gridWrap.ws-editing .ws-cell { touch-action: none; }
   @page { size: A3 landscape; margin: 8mm; }
@@ -407,7 +410,7 @@
       b.addEventListener("click", function () { selectedCode = b.dataset.code; renderPalette(); });
     });
     const bathRow = document.getElementById("bathAssignRow");
-    if (bathRow) bathRow.style.display = currentTab === "staff" && selectedCode === "浴" ? "block" : "none";
+    if (bathRow) bathRow.style.display = currentTab === "staff" && selectedCode === "入" ? "block" : "none";
   }
   function weekdayOf(dateStr) {
     const d = new Date(dateStr + "T00:00:00");
@@ -445,6 +448,34 @@
     }
     head += "</tr>";
     const rows = rowsData.map(function (p) {
+      if (!editMode) {
+        let brow = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
+        let s = 0;
+        while (s < n) {
+          const ch = cellMap[p.id + "|" + s] || "";
+          const rn = cellResidents[p.id + "|" + s] || "";
+          let span = 1;
+          while (s + span < n && (cellMap[p.id + "|" + (s + span)] || "") === ch && (cellResidents[p.id + "|" + (s + span)] || "") === rn) span++;
+          if (!ch) {
+            brow += '<td colspan="' + span + '"></td>';
+          } else {
+            let detail = "";
+            if (ch === "入" && rn) {
+              const res = residents.find(function (x) { return x.name === rn; });
+              const floor = res ? Math.floor((parseInt(res.room, 10) || 0) / 100) : "";
+              const wcode = res ? (bathCells[res.id + "|" + weekdayOf(currentDate())] || "") : "";
+              const typeLabel = wcode === "機" ? "機械" : wcode === "個" ? "一般" : wcode === "シ" ? "シャワー" : wcode === "拭" ? "清拭" : "";
+              detail = rn.replace(/^ダミー/, "") + (floor ? "・" + floor + "F" + typeLabel : "");
+            } else {
+              const c = codes.find(function (x) { return x.code === ch; });
+              detail = c ? c.name : "";
+            }
+            brow += '<td class="ws-block" colspan="' + span + '" style="background:' + codeColor(ch) + '"><div class="ws-block-code">' + escapeHtml(ch) + '</div><div class="ws-block-detail">' + escapeHtml(detail) + "</div></td>";
+          }
+          s += span;
+        }
+        return brow + "</tr>";
+      }
       let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff" rowspan="2">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
       for (let s = 0; s < n; s++) {
         const ch = cellMap[p.id + "|" + s] || "";
@@ -512,7 +543,7 @@
     const key = td.dataset.user + "|" + td.dataset.slot;
     strokeChanges[key] = selectedCode;
     let label = selectedCode;
-    if (currentTab === "staff" && selectedCode === "浴") {
+    if (currentTab === "staff" && selectedCode === "入") {
       const sel = document.getElementById("bathResident");
       const r = sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
       td.title = r ? r.name : "";
@@ -541,7 +572,7 @@
         const row = isBath ? { weekday: slot, code_char: strokeChanges[k] } : { work_date: date, slot: slot, code_char: strokeChanges[k] };
         if (!isBath) {
           const sel = document.getElementById("bathResident");
-          const r = strokeChanges[k] === "浴" && sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
+          const r = strokeChanges[k] === "入" && sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
           row.resident_id = r ? r.id : null;
           row.resident_name = r ? r.name : "";
           if (r) cellResidents[k] = r.name; else delete cellResidents[k];
@@ -706,6 +737,7 @@
     editMode = !editMode;
     document.getElementById("editToggleBtn").textContent = editMode ? "編集モード：ON（タップ／ドラッグで塗る）" : "編集モード：OFF（閲覧のみ）";
     document.getElementById("gridWrap").classList.toggle("ws-editing", editMode);
+    renderGrid();
   });
   document.getElementById("dateInput").addEventListener("change", loadAll);
   document.getElementById("prevDayBtn").addEventListener("click", function () { document.getElementById("dateInput").value = addDays(currentDate(), -1); loadAll(); });
