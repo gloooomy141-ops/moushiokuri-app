@@ -860,7 +860,7 @@
         else shortages.push(dateStr + " 夜勤");
       }
       if (!nightCare) shortages.push(dateStr + " 夜勤（介護）");
-      const plan = [["早番", needs.early], ["遅番", needs.late], ["日勤", dow === 0 ? needs.daySun : needs.day]];
+      const plan = [["遅番", needs.late], ["早番", needs.early], ["日勤", dow === 0 ? needs.daySun : needs.day]];
       plan.forEach(function (pair) {
         for (let i = 0; i < pair[1]; i++) {
           const p = pick(care, dateStr, pair[0]);
@@ -928,15 +928,15 @@
     };
     // 匿名ダミー構成（実名は使わない）
     const staff = [];
-    for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i + "（公休10）", job: "介護", kinds: [], maxStreak: 5, maxNights: 4, publicHolidays: 10 });
+    for (let i = 1; i <= 5; i++) staff.push({ id: "c" + i, name: "常勤介護" + i + "（公休10）", job: "介護", kinds: [], maxStreak: 4, maxNights: 4, publicHolidays: 10 });
     staff.push({ id: "cn", name: "夜勤専従介護", job: "介護", kinds: ["夜勤"], maxStreak: 5, maxNights: 12 });
-    staff.push({ id: "pe", name: "早番パート（日曜休み）", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0, offDow: [0] });
-    staff.push({ id: "d1", name: "早番派遣", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0 });
+    staff.push({ id: "pe", name: "早番パート（週4・日曜休み）", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0, offDow: [0], maxPerWeek: 4 });
+    staff.push({ id: "d1", name: "早番派遣（週4）", job: "介護", kinds: ["早番"], maxStreak: 5, maxNights: 0, maxPerWeek: 4 });
     staff.push({ id: "dl", name: "遅番派遣（週4・2連勤まで）", job: "介護", kinds: ["遅番"], maxStreak: 2, maxNights: 0, maxPerWeek: 4 });
     staff.push({ id: "p9", name: "9-16パート（週4・日曜不可・2連勤まで）", job: "介護", kinds: ["日勤"], maxStreak: 2, maxNights: 0, maxPerWeek: 4, offDow: [0] });
     staff.push({ id: "p10", name: "10-16:30パート（週4・日曜不可）", job: "介護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, maxPerWeek: 4, offDow: [0] });
-    staff.push({ id: "mgr", name: "施設長（不足時）", job: "介護", kinds: [], maxStreak: 5, maxNights: 6, lastResort: true });
-    for (let i = 1; i <= 2; i++) staff.push({ id: "nd" + i, name: "日勤看護" + i, job: "看護", kinds: ["日勤"], maxStreak: 5, maxNights: 0 });
+    staff.push({ id: "mgr", name: "施設長（不足時・早/日のみ）", job: "介護", kinds: ["早番", "日勤"], maxStreak: 5, maxNights: 0, lastResort: true });
+    for (let i = 1; i <= 2; i++) staff.push({ id: "nd" + i, name: "日勤看護" + i + "（公休10）", job: "看護", kinds: ["日勤"], maxStreak: 5, maxNights: 0, publicHolidays: 10, dayNurse: true });
     staff.push({ id: "nn1", name: "夜勤看護1（掛け持ち月3）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 3 });
     staff.push({ id: "nn2", name: "夜勤看護2（土曜夜のみ）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 6, onlyDow: [6] });
     staff.push({ id: "nn3", name: "夜勤看護3（連続夜勤OK・月10回）", job: "看護", kinds: ["夜勤"], maxStreak: 5, maxNights: 10, consecutiveNights: true });
@@ -1049,6 +1049,18 @@
         const idx = dates.indexOf(dateStr);
         if (assigned[p.id + "|" + dateStr] === "夜勤" && idx + 1 < dates.length && !assigned[p.id + "|" + dates[idx + 1]]) {
           assigned[p.id + "|" + dates[idx + 1]] = "明け";
+        }
+      });
+      // 日勤看護は表に載せる（介護の人数には数えない）
+      staff.filter(function (p) { return p.dayNurse; }).forEach(function (p) {
+        if (canWork(p, dateStr, "日勤") && workCount[p.id] < dates.length - (p.publicHolidays || 0)) {
+          // 公休が満遍なくなるよう、残り日数で調整
+          const remaining = dates.length - dates.indexOf(dateStr);
+          const mustWork = (dates.length - (p.publicHolidays || 0)) - workCount[p.id];
+          if (mustWork >= remaining || (dates.indexOf(dateStr) % 3 !== 2)) {
+            assigned[p.id + "|" + dateStr] = "日勤";
+            workCount[p.id]++;
+          }
         }
       });
     });
