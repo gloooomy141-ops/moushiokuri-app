@@ -86,7 +86,7 @@
       resident = data;
     }
     const r = resident || {};
-    let stamps = ["理事長", "副施設長", "事務局長", "所長", "担当", "受付"];
+    let stamps = ["施設長", "主任", "看護師", "担当", "受付"];
     const { data: stampRow } = await db.from("app_settings").select("value").eq("key", "accident_stamps").single();
     if (stampRow) { try { stamps = JSON.parse(stampRow.value); } catch (e) {} }
     const stampHead = stamps.map(function (n) { return "<th>" + escapeHtml(n) + "</th>"; }).join("");
