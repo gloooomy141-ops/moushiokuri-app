@@ -415,10 +415,14 @@
     document.getElementById("gridBox").innerHTML = '<table class="ws-table">' + head + rows + "</table>";
     document.querySelectorAll(".ws-cell").forEach(function (td) {
       td.addEventListener("pointerdown", function (e) {
-        if (editMode) { e.preventDefault(); painting = true; strokeChanges = {}; paintCell(td); }
-        else { strokeChanges = {}; paintCell(td); finishStroke(); }
+        if (editMode) {
+          e.preventDefault();
+          painting = true;
+          strokeChanges = {};
+          paintCell(td);
+          if (td.releasePointerCapture && e.pointerId != null) { try { td.releasePointerCapture(e.pointerId); } catch (err) {} }
+        } else { strokeChanges = {}; paintCell(td); finishStroke(); }
       });
-      td.addEventListener("pointerenter", function () { if (editMode && painting) paintCell(td); });
     });
     const d = new Date(currentDate() + "T00:00:00");
     const youbi = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
@@ -454,6 +458,11 @@
     strokeChanges = {};
     loadLogs();
   }
+  document.addEventListener("pointermove", function (e) {
+    if (!editMode || !painting) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    if (el && el.classList && el.classList.contains("ws-cell")) paintCell(el);
+  });
   document.addEventListener("pointerup", function () { if (painting) { painting = false; finishStroke(); } });
   function renderDetails() {
     document.getElementById("detailBox").innerHTML = roster.map(function (p) {
