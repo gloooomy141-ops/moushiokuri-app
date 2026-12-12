@@ -385,6 +385,7 @@
 <label>終了 <input type="time" id="wsEnd" value="19:00"></label>
 <button type="button" id="wsTimeSaveBtn">時間帯を保存する</button>
 <h3>分担コード（1文字）</h3>
+<label>種類 <select id="wsCodeKind"><option value="staff">職員分担</option><option value="bath">入居者入浴</option></select></label>
 <label>コード（1文字） <input type="text" id="wsCodeChar" maxlength="2" placeholder="例：浴"></label>
 <label>名前 <input type="text" id="wsCodeName" placeholder="例：入浴"></label>
 <label>色 <input type="color" id="wsCodeColor" value="#e5e7eb"></label>
@@ -972,7 +973,7 @@
     const { data } = await db.from("ws_codes").select("*").order("sort", { ascending: true });
     const list = data || [];
     document.getElementById("wsCodeList").innerHTML = list.length ? list.map(function (c) {
-      return '<div class="master-row"><span class="master-name"><span style="background:' + escapeHtml(c.color) + ';padding:2px 8px;border-radius:4px">' + escapeHtml(c.code) + "</span> " + escapeHtml(c.name) + (c.active ? "" : "（無効）") + "</span>"
+      return '<div class="master-row"><span class="master-name"><span style="background:' + escapeHtml(c.color) + ';padding:2px 8px;border-radius:4px">' + escapeHtml(c.code) + "</span> " + escapeHtml(c.name) + (c.kind === "bath" ? "（入浴）" : "（分担）") + (c.active ? "" : "（無効）") + "</span>"
         + '<span><button type="button" data-ws-up="' + c.id + '">▲</button><button type="button" data-ws-down="' + c.id + '">▼</button><button type="button" data-ws-toggle="' + c.id + '">' + (c.active ? "無効化" : "有効化") + '</button><button type="button" data-ws-del="' + c.id + '">削除</button></span></div>';
     }).join("") : '<p class="subtitle">コードがありません。</p>';
     document.querySelectorAll("[data-ws-del]").forEach(function (b) {
@@ -1006,7 +1007,7 @@
     if (!code) return;
     const { data } = await db.from("ws_codes").select("sort").order("sort", { ascending: false }).limit(1);
     const nextSort = data && data.length ? data[0].sort + 1 : 1;
-    await db.from("ws_codes").insert({ code: code.slice(0, 2), name: name, color: document.getElementById("wsCodeColor").value, sort: nextSort });
+    await db.from("ws_codes").insert({ code: code.slice(0, 2), name: name, color: document.getElementById("wsCodeColor").value, sort: nextSort, kind: document.getElementById("wsCodeKind").value });
     document.getElementById("wsCodeChar").value = "";
     document.getElementById("wsCodeName").value = "";
     loadWsMaster();
