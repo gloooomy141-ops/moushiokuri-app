@@ -432,7 +432,7 @@
     });
   }
   function renderChips() {
-    const sts = ["", "受付", "発注済み", "入荷", "渡し済み", "取消"];
+    const sts = ["", "受付", "発注済み", "取消"];
     document.getElementById("statusChips").innerHTML = sts.map(function (st) {
       return '<button type="button" class="chip' + (statusFilter === st ? " selected" : "") + '" data-st="' + st + '">' + (st || "すべて") + "</button>";
     }).join("");
@@ -442,8 +442,6 @@
   }
   function nextStatus(st) {
     if (st === "受付") return "発注済み";
-    if (st === "発注済み") return "入荷";
-    if (st === "入荷") return "渡し済み";
     return null;
   }
   function renderOrders() {
@@ -455,7 +453,7 @@
       return '<div class="master-row"><span class="master-name">' + escapeHtml(o.resident_name) + " " + itemHtml(o)
         + '<div class="mc-meta">' + o.order_date + " ／ " + statusBadge(o.status) + " ／ 入力：" + escapeHtml(o.created_by_name) + "</div></span>"
         + (nx ? '<button type="button" data-next="' + o.id + '">' + nx + "にする</button>" : "")
-        + (o.status !== "取消" && o.status !== "渡し済み" ? '<button type="button" data-cancel="' + o.id + '">取消</button>' : "")
+        + (o.status !== "取消" ? '<button type="button" data-cancel="' + o.id + '">取消</button>' : "")
         + (canEdit ? '<button type="button" data-edit="' + o.id + '">単価・数量</button><button type="button" data-del="' + o.id + '">削除</button>' : "")
         + "</div>";
     }).join("") : '<p class="subtitle">注文はありません。</p>';
