@@ -16,14 +16,14 @@
   .slip h1 { font-size: 20px; letter-spacing: 4px; margin: 0; border: 2px solid #000000; padding: 8px 14px; white-space: nowrap; }
   .slip .facility { font-size: 13px; margin-top: 6px; }
   .slip table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
-  .slip th, .slip td { border: 1px solid #333333; padding: 5px 7px; vertical-align: top; }
-  .slip th { background: #d9ead3; text-align: left; font-weight: bold; white-space: nowrap; }
+  .slip th, .slip td { border: 1px solid #333333; padding: 4px 5px; vertical-align: top; overflow: hidden; }
+  .slip th { background: #d9ead3; text-align: left; font-weight: bold; white-space: nowrap; font-size: 12px; }
   .slip .stamp-table th { background: #ffffff; width: auto; text-align: center; font-size: 11px; }
   .slip .stamp-table td { height: 44px; }
-  .slip .name-cell { font-size: 17px; font-weight: bold; }
+  .slip .name-cell { font-size: 15px; font-weight: bold; }
   .slip .checks { font-size: 12px; line-height: 1.7; }
   .slip .checks span { display: inline-block; margin-right: 8px; white-space: nowrap; }
-  .slip .name-cell { white-space: nowrap; }
+
   .slip .text-box { min-height: 54px; white-space: pre-wrap; }
   .slip .text-box-lg { min-height: 84px; white-space: pre-wrap; }
   @page { size: A4 portrait; margin: 10mm; }
@@ -114,8 +114,8 @@
     box.innerHTML = '<div class="slip">'
       + '<div class="head-row"><div><h1>事故報告書</h1><div class="facility">サナサンテ入谷</div></div>'
       + '<table class="stamp-table"><tr>' + stampHead + '</tr><tr>' + stampCells + '</tr></table></div>'
-      + "<table><colgroup><col style=\"width:13%\"><col style=\"width:22%\"><col style=\"width:6%\"><col style=\"width:8%\"><col style=\"width:16%\"><col style=\"width:8%\"><col style=\"width:27%\"></colgroup>"
-      + '<tr><th>本人氏名</th><td class="name-cell">' + escapeHtml(a.resident_name) + ' 様</td><td>' + escapeHtml(r.gender || "") + "</td><td>" + ageOf(r.birth_date, a.occurred_at) + '</td><td style="white-space:nowrap">区分：' + escapeHtml(r.care_level || "") + "</td>"
+      + "<table><colgroup><col style=\"width:17%\"><col style=\"width:23%\"><col style=\"width:5%\"><col style=\"width:7%\"><col style=\"width:15%\"><col style=\"width:7%\"><col style=\"width:26%\"></colgroup>"
+      + '<tr><th>本人氏名</th><td class="name-cell">' + escapeHtml(a.resident_name) + ' 様</td><td>' + escapeHtml(r.gender || "") + "</td><td>" + ageOf(r.birth_date, a.occurred_at) + '</td><td>区分：' + escapeHtml(r.care_level || "") + "</td>"
       + '<th>移動</th><td>' + checks(["独歩", "歩行器", "杖歩行", "車椅子", "その他"], r.mobility || a.care_content, { "歩行器": "歩行器移動", "車椅子": "車椅子移動" }) + "</td></tr>"
       + '<tr><th>報告者</th><td colspan="3">' + escapeHtml(a.created_by_name) + "</td><th>発生日時</th><td colspan=\"2\">" + jpDateTime(a.occurred_at) + "</td></tr>"
       + '<tr><th>場所</th><td colspan="6">' + checks(["居室", "トイレ（居室）", "食堂", "風呂場", "エレベーター", "玄関", "その他"], a.place) + (a.place ? '<div>発生場所：' + escapeHtml(a.place) + (a.floor ? "（" + escapeHtml(a.floor) + (a.room ? " " + escapeHtml(a.room) : "") + "）" : "") + "</div>" : "") + "</td></tr>"
