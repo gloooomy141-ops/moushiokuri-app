@@ -160,6 +160,12 @@
   <label>食事メモ（任意）
     <input id="resMealNote">
   </label>
+  <label>入浴介助
+    <select id="resTwoPerson">
+      <option value="false">1人介助</option>
+      <option value="true">2人介助</option>
+    </select>
+  </label>
   <label>食事提供
     <select id="resMealService">
       <option value="true">提供する</option>
@@ -1905,6 +1911,7 @@
         + (r.room ? '<span class="room-badge">' + escapeHtml(r.room) + "</span>" : "")
         + (r.care_level ? '<span class="care-badge">' + escapeHtml(r.care_level) + "</span>" : "")
         + '<span class="care-badge">' + escapeHtml(r.meal_form || "常食") + "</span>"
+        + (r.two_person ? '<span class="care-badge">2人介助</span>' : "")
         + (r.meal_service ? "" : '<span class="badge badge-off">食事提供なし</span>')
         + badge + "</span>"
         + '<button type="button" data-redit="' + r.id + '">編集</button>'
@@ -1924,6 +1931,7 @@
         const gender = prompt("性別（男/女、空欄で未設定）", r.gender || ""); if (gender === null) return;
         const birth = prompt("生年月日（例：1940-05-01、空欄で未設定）", r.birth_date || ""); if (birth === null) return;
         const mobility = prompt("移動方法（独歩/歩行器移動/杖歩行/車椅子移動/その他）", r.mobility || ""); if (mobility === null) return;
+        const twoPerson = prompt("入浴介助（1人/2人）", r.two_person ? "2人" : "1人"); if (twoPerson === null) return;
         const { error } = await db.from("residents").update({
           name: name.trim() || r.name,
           room: room.trim(),
@@ -1934,7 +1942,8 @@
           meal_service: service.trim() !== "しない",
           gender: gender.trim(),
           birth_date: birth.trim() ? birth.trim() : null,
-          mobility: mobility.trim()
+          mobility: mobility.trim(),
+          two_person: twoPerson.trim() === "2人"
         }).eq("id", r.id);
         if (error) { alert("エラー: " + error.message); return; }
         loadResidents();
@@ -1976,7 +1985,8 @@
       meal_form: document.getElementById("resMealForm").value,
       allergy: document.getElementById("resAllergy").value.trim(),
       meal_note: document.getElementById("resMealNote").value.trim(),
-      meal_service: document.getElementById("resMealService").value === "true"
+      meal_service: document.getElementById("resMealService").value === "true",
+      two_person: document.getElementById("resTwoPerson").value === "true"
     });
     if (error) { st.textContent = "エラー: " + error.message; return; }
     st.textContent = "追加しました。";

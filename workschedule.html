@@ -168,7 +168,7 @@
   <button type="button" id="prevDayBtn">← 前日</button>
   <button type="button" id="todayBtn">今日</button>
   <button type="button" id="nextDayBtn">翌日 →</button>
-  <button type="button" id="copyPrevBtn">先週の同じ曜日の分担をコピーする</button>
+  <button type="button" id="copyPrevBtn">前日の分担をコピーする</button>
   <button type="button" id="printBtn">A3で印刷する</button>
   <p class="subtitle" id="dayInfo"></p>
 </div>
@@ -448,12 +448,19 @@
     if (keepValue) sel.value = keepValue;
     const chips = document.getElementById("bathChips");
     if (chips) {
-      const assigned = {};
-      Object.values(cellResidents).forEach(function (n) { if (n) assigned[n] = true; });
+      const assignedStaff = {};
+      Object.keys(cellResidents).forEach(function (k) {
+        const n = cellResidents[k];
+        if (!n) return;
+        if (!assignedStaff[n]) assignedStaff[n] = {};
+        assignedStaff[n][k.split("|")[0]] = true;
+      });
       chips.innerHTML = todayBathers.length ? todayBathers.map(function (r) {
-        const done = assigned[r.name];
+        const need = r.two_person ? 2 : 1;
+        const got = assignedStaff[r.name] ? Object.keys(assignedStaff[r.name]).length : 0;
+        const done = got >= need;
         return '<button type="button" class="bath-chip' + (done ? " done" : "") + (sel.value === String(r.id) ? " active" : "") + '" data-bathres="' + r.id + '">'
-          + (done ? "✓ " : "") + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + "）") + "</button>";
+          + (done ? "✓ " : "") + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + (r.two_person ? "・2人介助 " + Math.min(got, 2) + "/2" : "") + "）") + "</button>";
       }).join("") : '<span class="subtitle">今日の入浴者は登録されていません（入居者入浴タブで登録）</span>';
       const selRes = residents.find(function (r) { return String(r.id) === sel.value; });
       const selLabel = document.getElementById("bathSelected");
@@ -784,8 +791,8 @@
   });
   document.getElementById("copyPrevBtn").addEventListener("click", async function () {
     const isBath = currentTab === "bath";
-    if (!confirm("先週の同じ曜日の" + (isBath ? "入浴スケジュール" : "分担") + "をこの日にコピーしますか？（今の入力は上書きされます）")) return;
-    const prev = addDays(currentDate(), -7);
+    if (!confirm("前日の" + (isBath ? "入浴スケジュール" : "分担") + "をこの日にコピーしますか？（今の入力は上書きされます）")) return;
+    const prev = addDays(currentDate(), -1);
     const table = isBath ? "ws_bath_cells" : "ws_cells";
     const { data } = await db.from(table).select("*").eq("work_date", prev);
     if (!data || !data.length) { alert("前日のデータがありません。"); return; }
@@ -795,7 +802,7 @@
       return { work_date: currentDate(), user_id: c.user_id, user_name: c.user_name, slot: c.slot, code_char: c.code_char };
     });
     await db.from(table).insert(rows);
-    await logAction(isBath ? "入浴先週コピー" : "先週コピー", prev + " のデータをコピー");
+    await logAction(isBath ? "入浴前日コピー" : "前日コピー", prev + " のデータをコピー");
     loadAll();
   });
   document.getElementById("editToggleBtn").addEventListener("click", function () {
