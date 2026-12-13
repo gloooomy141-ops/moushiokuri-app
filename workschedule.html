@@ -146,6 +146,10 @@
   .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
   .filter-row label { flex: 1 1 140px; margin: 0; }
   .filter-row label.wide { flex: 2 1 200px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .bath-chip { min-height: 36px; padding: 4px 12px; border-radius: 999px; width: auto; flex: 0 0 auto; }
+  .bath-chip.active { background: #1565c0; color: #ffffff; }
+  .bath-chip.done { opacity: 0.55; }
 </style>
 </head>
 <body>
@@ -175,7 +179,7 @@
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
-  <div id="bathAssignRow" style="display:none"><label>入浴する入居者 <select id="bathResident"></select></label></div>
+  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><label>入浴する入居者 <select id="bathResident"></select></label></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
 </div>
@@ -439,6 +443,22 @@
     sel.innerHTML = '<option value="">入居者を選ぶ（任意）</option>'
       + (todayBathers.length ? '<optgroup label="今日の入浴者">' + todayBathers.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + "）") + "</option>"; }).join("") + "</optgroup>" : "")
       + '<optgroup label="全入居者">' + others.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("") + "</optgroup>";
+    const chips = document.getElementById("bathChips");
+    if (chips) {
+      const assigned = {};
+      Object.values(cellResidents).forEach(function (n) { if (n) assigned[n] = true; });
+      chips.innerHTML = todayBathers.length ? todayBathers.map(function (r) {
+        const done = assigned[r.name];
+        return '<button type="button" class="bath-chip' + (done ? " done" : "") + (sel.value === String(r.id) ? " active" : "") + '" data-bathres="' + r.id + '">'
+          + (done ? "✓ " : "") + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + "）") + "</button>";
+      }).join("") : '<span class="subtitle">今日の入浴者は登録されていません（入居者入浴タブで登録）</span>';
+      chips.querySelectorAll("[data-bathres]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          sel.value = b.dataset.bathres;
+          renderBathAssign();
+        });
+      });
+    }
   }
   function activeRows() {
     if (currentTab === "bath") {
