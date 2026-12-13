@@ -107,6 +107,20 @@
   .settings-box { border: 1px solid #ccc; border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
   .settings-box summary { font-weight: bold; cursor: pointer; }
   body.dark .settings-box { border-color: #444444; }
+
+  /* design pack 2026-12-13 */
+  body { padding-left: 14px; padding-right: 14px; }
+  h1 { display: flex; align-items: center; gap: 10px; }
+  h1 img.logo { vertical-align: middle; flex: none; }
+  button { min-height: 42px; padding: 8px 16px; border-radius: 8px; }
+  .small-btn { min-height: 34px; padding: 4px 10px; }
+  .card { margin: 10px 0; border-radius: 12px; }
+  .card.unconf-card, .minutes-card.unconf-card { border-left: 6px solid #c62828; }
+  .app-nav a.active { background: #fdecea; border-radius: 8px 8px 0 0; }
+  body.dark .app-nav a.active { background: #3a2323; }
+  .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
+  .filter-row label { flex: 1 1 140px; margin: 0; }
+  .filter-row label.wide { flex: 2 1 200px; }
 </style>
 </head>
 <body>
@@ -136,9 +150,11 @@
 <p id="createStatus"></p>
 </details>
 
+<div class="filter-row">
 <label>表示する月 <input type="month" id="monthInput"></label>
-<label>委員会で絞り込む <select id="filterCommittee"></select></label>
-<label>キーワード検索 <input type="text" id="searchInput" placeholder="件名・本文・委員会"></label>
+<label>委員会 <select id="filterCommittee"></select></label>
+<label class="wide">キーワード <input type="text" id="searchInput" placeholder="件名・本文・委員会"></label>
+</div>
 <div id="minutesList"><p>読み込み中…</p></div>
 </div>
 
@@ -454,7 +470,7 @@
     el.innerHTML = rows.map(function (m) {
       const un = unconfirmedNames(m.id).length;
       const ops = opinionsOf(m.id).length;
-      return '<div class="minutes-card" data-open="' + m.id + '"><span class="committee-badge">' + escapeHtml(m.committee_name || "委員会なし") + '</span> <span class="mc-title">' + escapeHtml(m.title) + "</span>"
+      return '<div class="minutes-card' + (un > 0 ? ' unconf-card' : '') + '" data-open="' + m.id + '"><span class="committee-badge">' + escapeHtml(m.committee_name || "委員会なし") + '</span> <span class="mc-title">' + escapeHtml(m.title) + "</span>"
         + '<div class="mc-meta">開催日：' + escapeHtml(m.meeting_date) + " ／ 作成：" + escapeHtml(displayNameOf(m.created_by_name)) + (m.next_date ? " ／ 次回：" + escapeHtml(m.next_date) : "") + "</div>"
         + '<div class="mc-counts">' + (un > 0 ? '<span class="unconf">未確認 ' + un + "名</span>" : '<span class="allconf">✓ 全員確認済み</span>') + " ／ 意見 " + ops + "件</div></div>";
     }).join("") || "<p>議事録がありません。</p>";
