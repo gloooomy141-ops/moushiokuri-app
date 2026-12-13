@@ -438,11 +438,13 @@
     const sel = document.getElementById("bathResident");
     if (!sel) return;
     const w = weekdayOf(currentDate());
+    const keepValue = sel.value;
     const todayBathers = residents.filter(function (r) { return bathCells[r.id + "|" + w]; });
     const others = residents.filter(function (r) { return !bathCells[r.id + "|" + w]; });
     sel.innerHTML = '<option value="">入居者を選ぶ（任意）</option>'
       + (todayBathers.length ? '<optgroup label="今日の入浴者">' + todayBathers.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + "）") + "</option>"; }).join("") + "</optgroup>" : "")
       + '<optgroup label="全入居者">' + others.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("") + "</optgroup>";
+    if (keepValue) sel.value = keepValue;
     const chips = document.getElementById("bathChips");
     if (chips) {
       const assigned = {};
