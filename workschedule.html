@@ -150,6 +150,7 @@
   .bath-chip { min-height: 36px; padding: 4px 12px; border-radius: 999px; width: auto; flex: 0 0 auto; }
   .bath-chip.active { background: #1565c0; color: #ffffff; border: 3px solid #0d47a1; font-weight: bold; }
   .bath-chip.done { opacity: 0.55; }
+  .bath-dur.active { background: #1565c0; color: #ffffff; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -179,7 +180,7 @@
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
-  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><label>入浴する入居者 <select id="bathResident"></select></label></div>
+  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
 </div>
@@ -580,7 +581,29 @@
     });
     document.getElementById("dayInfo").textContent = "入浴週間表（入居者 " + residents.length + "名）";
   }
+  let bathDurationSlots = 2;
+  document.querySelectorAll(".bath-dur").forEach(function (b) {
+    b.addEventListener("click", function () {
+      bathDurationSlots = Number(b.dataset.dur);
+      document.querySelectorAll(".bath-dur").forEach(function (x) { x.classList.toggle("active", x === b); });
+    });
+  });
   function paintCell(td) {
+    if (currentTab === "staff" && selectedCode === "入") {
+      const startSlot = Number(td.dataset.slot);
+      for (let i = 0; i < bathDurationSlots; i++) {
+        const slot = startSlot + i;
+        const cell = document.querySelector('.ws-cell[data-user="' + td.dataset.user + '"][data-slot="' + slot + '"]');
+        if (!cell) continue;
+        strokeChanges[td.dataset.user + "|" + slot] = selectedCode;
+        const sel = document.getElementById("bathResident");
+        const r = sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
+        cell.title = r ? r.name : "";
+        cell.textContent = selectedCode;
+        cell.style.background = codeColor(selectedCode);
+      }
+      return;
+    }
     const key = td.dataset.user + "|" + td.dataset.slot;
     strokeChanges[key] = selectedCode;
     let label = selectedCode;
