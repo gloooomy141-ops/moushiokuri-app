@@ -454,6 +454,12 @@
       + field("体位交換（頻度・方法・注意）", "fPosition", r.position_change)
       + field("薬アレルギー", "fMedAllergy", r.med_allergy)
       + field("お薬メモ（服薬方法・粉砕可否・配薬注意・確認日）", "fMedNote", r.med_note)
+      + field("ADL（食事・排泄・入浴・更衣・整容・移動）", "fAdl", r.adl)
+      + field("IADL（服薬管理・金銭管理・電話・買い物等）", "fIadl", r.iadl)
+      + field("認知・コミュニケーション", "fCognition", r.cognition)
+      + field("排泄（オムツ交換・トイレ誘導等）", "fExcretion", r.excretion)
+      + field("移乗・移動の注意", "fTransfer", r.transfer_note)
+      + field("その他ケアメモ", "fCareNote", r.care_note)
       + field("入浴曜日（例：月・木）", "fBathDays", r.bath_days)
       + '<button type="button" id="saveDetailBtn">保存する</button> <button type="button" id="closeDetailBtn">閉じる</button>'
       + '<p id="detailStatus"></p></div>';
@@ -466,6 +472,12 @@
         position_change: document.getElementById("fPosition").value.trim(),
         med_allergy: document.getElementById("fMedAllergy").value.trim(),
         med_note: document.getElementById("fMedNote").value.trim(),
+        adl: document.getElementById("fAdl").value.trim(),
+        iadl: document.getElementById("fIadl").value.trim(),
+        cognition: document.getElementById("fCognition").value.trim(),
+        excretion: document.getElementById("fExcretion").value.trim(),
+        transfer_note: document.getElementById("fTransfer").value.trim(),
+        care_note: document.getElementById("fCareNote").value.trim(),
         bath_days: document.getElementById("fBathDays").value.trim()
       };
       const { error } = await db.from("residents").update(patch).eq("id", r.id);
