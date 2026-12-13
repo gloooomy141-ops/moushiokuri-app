@@ -797,12 +797,16 @@
     const { data } = await db.from(table).select("*").eq("work_date", prev);
     if (!data || !data.length) { alert("前日のデータがありません。"); return; }
     await db.from(table).delete().eq("work_date", currentDate());
-    const rows = data.map(function (c) {
+    const activeIds = {};
+    activeRows().forEach(function (p) { activeIds[p.id] = true; });
+    const rows = data.filter(function (c) {
+      return isBath || activeIds[c.user_id];
+    }).map(function (c) {
       if (isBath) return { work_date: currentDate(), resident_id: c.resident_id, resident_name: c.resident_name, slot: c.slot, code_char: c.code_char };
-      return { work_date: currentDate(), user_id: c.user_id, user_name: c.user_name, slot: c.slot, code_char: c.code_char };
+      return { work_date: currentDate(), user_id: c.user_id, user_name: c.user_name, slot: c.slot, code_char: c.code_char, resident_id: c.resident_id || null, resident_name: c.resident_name || "" };
     });
     await db.from(table).insert(rows);
-    await logAction(isBath ? "入浴前日コピー" : "前日コピー", prev + " のデータをコピー");
+    await logAction(isBath ? "入浴先週コピー" : "先週コピー", prev + " のデータをコピー");
     loadAll();
   });
   document.getElementById("editToggleBtn").addEventListener("click", function () {
