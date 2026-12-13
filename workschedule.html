@@ -473,7 +473,7 @@
           let span = 1;
           while (s + span < n && (cellMap[p.id + "|" + (s + span)] || "") === ch && (cellResidents[p.id + "|" + (s + span)] || "") === rn) span++;
           if (!ch) {
-            brow += '<td colspan="' + span + '"></td>';
+            brow += '<td colspan="' + span + '" style="background-image:linear-gradient(to right, transparent calc(100% - 1px), #dddddd calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"></td>';
           } else {
             let detail = "";
             if (ch === "入" && rn) {
@@ -486,7 +486,7 @@
               const c = codes.find(function (x) { return x.code === ch; });
               detail = c ? c.name : "";
             }
-            brow += '<td class="ws-block" colspan="' + span + '" style="background:' + codeColor(ch) + '"><div class="ws-block-code">' + escapeHtml(ch) + '</div><div class="ws-block-detail">' + escapeHtml(detail) + "</div></td>";
+            brow += '<td class="ws-block" colspan="' + span + '" style="background-color:' + codeColor(ch) + ';background-image:linear-gradient(to right, transparent calc(100% - 1px), rgba(0,0,0,0.18) calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"><div class="ws-block-code">' + escapeHtml(ch) + '</div><div class="ws-block-detail">' + escapeHtml(detail) + "</div></td>";
           }
           s += span;
         }
