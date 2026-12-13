@@ -446,9 +446,11 @@
         return { id: String(r.id), name: r.name, display: r.room + " " + r.name, badge: r.care_level || "", off: false };
       });
     }
-    return roster.map(function (p) {
+    return roster.filter(function (p) {
+      return OFF_KINDS.indexOf(shiftKinds[p.id] || "") < 0;
+    }).map(function (p) {
       const kind = shiftKinds[p.id] || "";
-      return { id: p.id, name: p.name, display: p.display, badge: kind ? (KIND_SHORT[kind] || kind) : "", off: OFF_KINDS.indexOf(kind) >= 0 };
+      return { id: p.id, name: p.name, display: p.display, badge: kind ? (KIND_SHORT[kind] || kind) : "", off: false };
     });
   }
   function renderGrid() {
