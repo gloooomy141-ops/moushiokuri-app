@@ -386,7 +386,7 @@
   let details = {}; // userId -> content
   let bathDetails = {}; // residentId -> content
   let shiftKinds = {}; // userId -> kind
-  let startMin = 420, endMin = 1140;
+  let startMin = 0, endMin = 1440;
   let selectedCode = "";
   let editMode = false;
   let painting = false;
@@ -766,8 +766,8 @@
     document.getElementById("dateInput").value = localDateStr(new Date());
     const { data: settings } = await db.from("app_settings").select("key, value").in("key", ["ws_start_min", "ws_end_min"]);
     (settings || []).forEach(function (r) {
-      if (r.key === "ws_start_min") startMin = Number(r.value) || 420;
-      if (r.key === "ws_end_min") endMin = Number(r.value) || 1140;
+      if (r.key === "ws_start_min" && r.value !== "" && r.value != null) startMin = Number(r.value);
+      if (r.key === "ws_end_min" && r.value !== "" && r.value != null) endMin = Number(r.value);
     });
     setupNav();
     featureGuard("workschedule");
