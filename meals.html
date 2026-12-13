@@ -109,14 +109,6 @@
 <p class="subtitle">提供確認・食事止め・食事箋</p>
 <div id="offlineBanner" class="offline-banner">⚠ つながりません。紙の連絡ノートに書いておいてください。つながったら、ここから入力し直してください。<br><button type="button" id="retryBtn">もう一度つなぐ</button></div>
 <div id="idleBanner" class="idle-banner">あと1分で自動ログアウトします。操作すると延長されます。</div>
-<label>日付 <input type="date" id="mealDate"></label>
-<div class="mode-tabs" id="typeTabs"></div>
-<div class="summary-box" id="summaryBox">読み込み中…</div>
-<p class="subtitle">基本は全員提供です。欠食の時だけタップしてください。</p>
-<p id="mealStatus"></p>
-<div id="mealList">読み込み中…</div>
-<h2>食事提供なし</h2>
-<div id="noServiceList"></div>
 <div class="stop-box">
   <h2>食事箋の作成・提出</h2>
   <p class="subtitle">食事止め・食形態変更の時に厨房へ出す食事箋を作ります。誰でも提出できます。</p>
@@ -211,45 +203,17 @@
   </label>
   <button type="button" id="makeSlipBtn">保存して食事箋を開く</button>
   <p id="slipStatus2"></p>
-</div>
-<div class="stop-box">
-  <h2>食事止め</h2>
-  <form id="stopForm">
-    <label>入居者
-      <select id="stopResident"></select>
-    </label>
-    <label>対象
-      <select id="stopType">
-        <option>すべて</option>
-        <option>朝食</option>
-        <option>昼食</option>
-        <option>夕食</option>
-        <option>おやつ</option>
-      </select>
-    </label>
-    <label>開始日
-      <input type="date" id="stopStart">
-    </label>
-    <label>終了日（任意・未定は空欄）
-      <input type="date" id="stopEnd">
-    </label>
-    <label>理由
-      <select id="stopReason">
-        <option>外出</option>
-        <option>入院</option>
-        <option>体調不良</option>
-        <option>その他</option>
-      </select>
-    </label>
-    <label>補足（任意）
-      <input type="text" id="stopNote">
-    </label>
-    <p class="subtitle">2日前までの申請、または入院・体調不良の場合は料金がかかりません。それ以外は提供したものとして計算されます。</p>
-    <button type="submit">食事止めを登録する</button>
-    <p id="stopStatus"></p>
-  </form>
+  <h3>食事止め中</h3>
   <div id="stopList"></div>
 </div>
+<label>日付 <input type="date" id="mealDate"></label>
+<div class="mode-tabs" id="typeTabs"></div>
+<div class="summary-box" id="summaryBox">読み込み中…</div>
+<p class="subtitle">基本は全員提供です。欠食の時だけタップしてください。</p>
+<p id="mealStatus"></p>
+<div id="mealList">読み込み中…</div>
+<h2>食事提供なし</h2>
+<div id="noServiceList"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
   const SUPABASE_URL = "https://ujusnnxdtjfzdrbfnlbe.supabase.co";
@@ -458,8 +422,6 @@
     Object.keys(PRICE_KEYS).forEach(function (t) { mealPrices[t] = parseInt(map[PRICE_KEYS[t]], 10) || 0; });
     MEAL_TYPES = enabled ? ["朝食", "昼食", "夕食", "おやつ"] : ["朝食", "昼食", "夕食"];
     if (MEAL_TYPES.indexOf(currentType) < 0) currentType = "朝食";
-    const stopType = document.getElementById("stopType");
-    stopType.innerHTML = ["すべて"].concat(MEAL_TYPES).map(function (t) { return "<option>" + t + "</option>"; }).join("");
   }
   async function loadAll() {
     const { data, error } = await db.from("residents").select("*").eq("active", true);
@@ -476,7 +438,6 @@
     monthRecords = mrec || [];
     const { data: stopData } = await db.from("meal_stops").select("*").order("id", { ascending: false });
     stops = stopData || [];
-    renderStopForm();
     renderStops();
     renderSlipSelect2();
     renderMeals();
@@ -628,12 +589,6 @@
     });
   }
 
-  function renderStopForm() {
-    const sel = document.getElementById("stopResident");
-    sel.innerHTML = residents.filter(function (r) { return r.meal_service; }).map(function (r) {
-      return '<option value="' + r.id + '">' + escapeHtml(resLabel(r)) + "</option>";
-    }).join("");
-  }
   function renderStops() {
     const today = localDateStr(new Date());
     const active = stops.filter(function (s) { return !s.end_date || s.end_date >= today; });
@@ -655,28 +610,6 @@
       });
     });
   }
-  document.getElementById("stopForm").addEventListener("submit", async function (ev) {
-    ev.preventDefault();
-    const r = residents.find(function (x) { return x.id === Number(document.getElementById("stopResident").value); });
-    const st = document.getElementById("stopStatus");
-    if (!r) { st.textContent = "入居者を選んでください。"; return; }
-    const reasonSel = document.getElementById("stopReason").value;
-    const note = document.getElementById("stopNote").value.trim();
-    const { error } = await db.from("meal_stops").insert({
-      resident_id: r.id,
-      resident_name: resLabel(r),
-      meal_type: document.getElementById("stopType").value,
-      start_date: document.getElementById("stopStart").value || localDateStr(new Date()),
-      end_date: document.getElementById("stopEnd").value || null,
-      reason: note ? reasonSel + "：" + note : reasonSel,
-      created_by: currentUserId,
-      created_by_name: currentName
-    });
-    if (error) { st.textContent = "エラー: " + error.message; return; }
-    st.innerHTML = "登録しました。食事箋を厨房へ出してください："
-      + '<a href="mealslip.html?id=' + r.id + '"><button type="button">食事箋を印刷する</button></a>';
-    loadAll();
-  });
 
   let slipMode = "stop";
   function fillSlipForm2() {
@@ -762,7 +695,6 @@
   (async function () {
     const today = localDateStr(new Date());
     document.getElementById("mealDate").value = today;
-    document.getElementById("stopStart").value = today;
     document.getElementById("slipStopStart").value = today;
     renderTabs();
     if (!(await requireLogin())) return;
