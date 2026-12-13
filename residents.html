@@ -540,7 +540,11 @@
       ["accident", "ヒヤリ・事故"]
     ];
     el.innerHTML = '<div class="stop-box"><h3>' + escapeHtml(r.name) + (r.room ? "（" + escapeHtml(r.room) + "）" : "") + "</h3>"
-      + "<p>" + escapeHtml([r.care_level, r.mobility, r.gender].filter(Boolean).join(" ／ ")) + "</p>"
+      + "<p>" + escapeHtml([r.mobility, r.gender].filter(Boolean).join(" ／ ")) + "</p>"
+      + '<label>介護度 <select id="fCareLevel"><option value="">指定なし</option>'
+      + ["要支援1", "要支援2", "要介護1", "要介護2", "要介護3", "要介護4", "要介護5"].map(function (o) {
+          return '<option' + (o === r.care_level ? " selected" : "") + ">" + o + "</option>";
+        }).join("") + "</select></label>"
       + summary
       + '<div class="detail-tabs">' + tabs.map(function (t, i) {
           return '<button type="button" data-dtab="' + t[0] + '"' + (i === 0 ? ' class="active"' : "") + ">" + t[1] + "</button>";
@@ -585,6 +589,7 @@
         });
       });
       const patch = {
+        care_level: document.getElementById("fCareLevel").value,
         care_profile: newProfile,
         denture: document.getElementById("fDenture").value.trim(),
         hearing_aid: document.getElementById("fHearing").value.trim(),
