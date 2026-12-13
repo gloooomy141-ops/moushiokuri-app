@@ -172,6 +172,9 @@
   .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
   .filter-row label { flex: 1 1 140px; margin: 0; }
   .filter-row label.wide { flex: 2 1 200px; }
+  .detail-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 12px 0; }
+  .detail-tabs button { flex: 1 0 auto; width: auto; padding: 10px 12px; border-radius: 10px; border: 1px solid #cccccc; background: #ffffff; font-weight: bold; }
+  .detail-tabs button.active { background: #14532d; color: #ffffff; border-color: #14532d; }
 </style>
 </head>
 <body>
@@ -511,25 +514,39 @@
       + options.map(function (o) { return '<option' + (o === v ? " selected" : "") + ">" + o + "</option>"; }).join("")
       + "</select></label>";
   }
+  function sectionHtml(r, titles) {
+    return SECTIONS.filter(function (sec) { return titles.indexOf(sec.title) >= 0; }).map(function (sec) {
+      return "<h4>" + sec.title + "</h4>" + sec.fields.map(function (f) { return profileField(r, f[0], f[1], f[2]); }).join("");
+    }).join("");
+  }
   function showDetail(id) {
     const r = residents.find(function (x) { return x.id === id; });
     if (!r) return;
     const p = profile(r);
     const el = document.getElementById("detailView");
     el.style.display = "block";
-    let summary = '<div class="summary-box"><strong>重要ケアサマリー</strong><br>'
+    const summary = '<div class="summary-box"><strong>重要ケアサマリー</strong><br>'
       + "食事形態：" + escapeHtml([p.main_food, p.side_food].filter(Boolean).join("・") || "未登録") + "<br>"
       + "むせ・アレルギー：" + escapeHtml([p.choking === "あり" ? "むせあり" : "", r.allergy].filter(Boolean).join("／") || "未登録") + "<br>"
       + "とろみ：" + escapeHtml(p.thickener || "未登録") + "<br>"
       + "水分補給：" + escapeHtml(p.hydration || "未登録") + "<br>"
       + "入浴：" + escapeHtml([r.bath_days, p.bath_form].filter(Boolean).join("／") || "未登録") + "<br>"
       + "ナースコール：" + escapeHtml(p.nurse_call || "未登録") + "</div>";
+    const tabs = [
+      ["adl", "ADL・IADL"],
+      ["meal", "食事"],
+      ["handover", "申し送り"],
+      ["sales", "販売・通販"],
+      ["accident", "ヒヤリ・事故"]
+    ];
     el.innerHTML = '<div class="stop-box"><h3>' + escapeHtml(r.name) + (r.room ? "（" + escapeHtml(r.room) + "）" : "") + "</h3>"
       + "<p>" + escapeHtml([r.care_level, r.mobility, r.gender].filter(Boolean).join(" ／ ")) + "</p>"
       + summary
-      + SECTIONS.map(function (sec) {
-          return "<h4>" + sec.title + "</h4>" + sec.fields.map(function (f) { return profileField(r, f[0], f[1], f[2]); }).join("");
-        }).join("")
+      + '<div class="detail-tabs">' + tabs.map(function (t, i) {
+          return '<button type="button" data-dtab="' + t[0] + '"' + (i === 0 ? ' class="active"' : "") + ">" + t[1] + "</button>";
+        }).join("") + "</div>"
+      + '<div data-dpanel="adl">'
+      + sectionHtml(r, ["移動・移乗・認知症", "コミュニケーション・感覚", "排泄", "入浴・口腔ケア・着脱・麻痺", "IADL（生活のしやすさ）", "ナースコール", "特記・手順"])
       + "<h4>義歯・補聴器・体位交換・お薬</h4>"
       + field("義歯（種類・保管場所・ポリグリップ等）", "fDenture", r.denture)
       + field("補聴器（耳・保管場所・電池等）", "fHearing", r.hearing_aid)
@@ -537,10 +554,26 @@
       + field("薬アレルギー", "fMedAllergy", r.med_allergy)
       + field("お薬メモ（服薬方法・粉砕可否・配薬注意・確認日）", "fMedNote", r.med_note)
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
+      + "</div>"
+      + '<div data-dpanel="meal" style="display:none">'
+      + sectionHtml(r, ["食事・水分"])
+      + "</div>"
+      + '<div data-dpanel="handover" style="display:none"><div id="residentHandovers">読み込み中…</div></div>'
+      + '<div data-dpanel="sales" style="display:none"><div id="residentSales">読み込み中…</div></div>'
+      + '<div data-dpanel="accident" style="display:none"><div id="residentAccidents">読み込み中…</div></div>'
       + '<button type="button" id="saveDetailBtn">保存する</button> <button type="button" id="closeDetailBtn">閉じる</button>'
-      + '<p id="detailStatus"></p>'
-      + '<h4>この入居者の申し送り</h4><div id="residentHandovers">読み込み中…</div></div>';
+      + '<p id="detailStatus"></p></div>';
+    el.querySelectorAll("[data-dtab]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        el.querySelectorAll("[data-dtab]").forEach(function (x) { x.classList.toggle("active", x === b); });
+        el.querySelectorAll("[data-dpanel]").forEach(function (panel) {
+          panel.style.display = panel.dataset.dpanel === b.dataset.dtab ? "block" : "none";
+        });
+      });
+    });
     loadResidentHandovers(r);
+    loadResidentSales(r);
+    loadResidentAccidents(r);
     el.scrollIntoView({ behavior: "smooth" });
     document.getElementById("closeDetailBtn").addEventListener("click", function () { el.style.display = "none"; });
     document.getElementById("saveDetailBtn").addEventListener("click", async function () {
@@ -567,6 +600,36 @@
       st.textContent = "保存しました。";
       renderList();
     });
+  }
+  async function loadResidentSales(r) {
+    const el = document.getElementById("residentSales");
+    if (!el) return;
+    const names = [r.name];
+    if (r.room) names.push(r.room + " " + r.name);
+    const sRes = await db.from("sales").select("*").in("resident_name", names).order("sale_date", { ascending: false }).limit(20);
+    const oRes = await db.from("shop_orders").select("*").eq("resident_name", r.name).order("created_at", { ascending: false }).limit(20);
+    let html = "<h4>物品販売</h4>";
+    html += sRes.data && sRes.data.length ? sRes.data.map(function (x) {
+      return '<div class="meal-row">' + escapeHtml(x.sale_date || "") + "　" + escapeHtml(x.product_name || "") + " × " + x.quantity + "　" + x.amount + "円" + (x.cancelled ? "（取消）" : "") + "</div>";
+    }).join("") : "<p>販売記録はありません。</p>";
+    html += "<h4>いきいき通販</h4>";
+    html += oRes.data && oRes.data.length ? oRes.data.map(function (x) {
+      return '<div class="meal-row">' + escapeHtml(x.item_name || "") + "　" + escapeHtml(x.status || "") + "</div>";
+    }).join("") : "<p>通販注文はありません。</p>";
+    el.innerHTML = html;
+  }
+  async function loadResidentAccidents(r) {
+    const el = document.getElementById("residentAccidents");
+    if (!el) return;
+    const { data, error } = await db.from("accidents").select("*").eq("resident_name", r.name)
+      .order("created_at", { ascending: false }).limit(20);
+    if (error) { el.textContent = "エラー: " + error.message; return; }
+    el.innerHTML = data && data.length ? data.map(function (a) {
+      const d = new Date(a.created_at);
+      const when = (d.getMonth() + 1) + "/" + d.getDate();
+      return '<div class="meal-row"><div class="meal-note">' + when + " ／ " + escapeHtml(a.severity || "") + "</div>"
+        + "<div>" + escapeHtml(a.summary || a.content || a.detail || "") + "</div></div>";
+    }).join("") : "<p>ヒヤリ・事故報告はありません。</p>";
   }
   async function loadResidentHandovers(r) {
     const el = document.getElementById("residentHandovers");
