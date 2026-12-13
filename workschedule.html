@@ -168,7 +168,7 @@
   <button type="button" id="prevDayBtn">← 前日</button>
   <button type="button" id="todayBtn">今日</button>
   <button type="button" id="nextDayBtn">翌日 →</button>
-  <button type="button" id="copyPrevBtn">前日の分担をコピーする</button>
+  <button type="button" id="copyPrevBtn">先週の同じ曜日の分担をコピーする</button>
   <button type="button" id="printBtn">A3で印刷する</button>
   <p class="subtitle" id="dayInfo"></p>
 </div>
@@ -784,8 +784,8 @@
   });
   document.getElementById("copyPrevBtn").addEventListener("click", async function () {
     const isBath = currentTab === "bath";
-    if (!confirm("前日の" + (isBath ? "入浴スケジュール" : "分担") + "をこの日にコピーしますか？（今の入力は上書きされます）")) return;
-    const prev = addDays(currentDate(), -1);
+    if (!confirm("先週の同じ曜日の" + (isBath ? "入浴スケジュール" : "分担") + "をこの日にコピーしますか？（今の入力は上書きされます）")) return;
+    const prev = addDays(currentDate(), -7);
     const table = isBath ? "ws_bath_cells" : "ws_cells";
     const { data } = await db.from(table).select("*").eq("work_date", prev);
     if (!data || !data.length) { alert("前日のデータがありません。"); return; }
@@ -795,7 +795,7 @@
       return { work_date: currentDate(), user_id: c.user_id, user_name: c.user_name, slot: c.slot, code_char: c.code_char };
     });
     await db.from(table).insert(rows);
-    await logAction(isBath ? "入浴前日コピー" : "前日コピー", prev + " のデータをコピー");
+    await logAction(isBath ? "入浴先週コピー" : "先週コピー", prev + " のデータをコピー");
     loadAll();
   });
   document.getElementById("editToggleBtn").addEventListener("click", function () {
