@@ -104,6 +104,9 @@
     .app-nav, .topbar, #listView, .no-print, #offlineBanner, #idleBanner { display: none !important; }
     body { padding: 0; }
   }
+  .settings-box { border: 1px solid #ccc; border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .settings-box summary { font-weight: bold; cursor: pointer; }
+  body.dark .settings-box { border-color: #444444; }
 </style>
 </head>
 <body>
@@ -117,7 +120,7 @@
 <div id="idleBanner" class="idle-banner">あと1分で自動ログアウトします。操作すると延長されます。</div>
 
 <div id="listView">
-<details id="createBox">
+<details class="settings-box" id="createBox">
 <summary>新しい議事録を書く</summary>
 <label>委員会 <select id="cCommittee"></select></label>
 <div id="carryBox" class="carry-box" style="display:none"></div>
