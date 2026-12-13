@@ -625,6 +625,7 @@
       } else {
         deletes.push({ uid: uid, slot: slot });
         delete activeCells()[k];
+        delete cellResidents[k];
       }
     });
     if (upserts.length) await db.from(table).upsert(upserts, { onConflict: isBath ? "resident_id,weekday" : "work_date," + idCol + ",slot" });
