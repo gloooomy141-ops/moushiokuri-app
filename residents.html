@@ -387,24 +387,85 @@
     { key: "med_allergy", label: "薬アレルギー" },
     { key: "two_person", label: "2人介助" }
   ];
+  const SECTIONS = [
+    { title: "移動・移乗・認知症", fields: [
+      ["mobility2", "移動", ["独歩", "杖歩行", "歩行器", "車いす（自走）", "車いす（介助）", "全介助"]],
+      ["standing", "立位保持", ["できる", "一部介助", "できない"]],
+      ["transfer", "移乗", ["自立", "見守り", "一部介助", "全介助", "2人介助"]],
+      ["dementia", "認知症の程度", ["なし", "軽度", "中度", "重度"]],
+      ["fall", "転倒リスク・柵・センサー", null]
+    ]},
+    { title: "コミュニケーション・感覚", fields: [
+      ["communication", "コミュニケーション", ["問題なし", "一部支障", "困難"]],
+      ["vision", "視力", ["問題なし", "低下", "ほぼ見えない"]],
+      ["hearing", "聴力", ["問題なし", "低下", "ほぼ聞こえない"]],
+      ["speech", "発語", ["問題なし", "一部支障", "困難"]]
+    ]},
+    { title: "排泄", fields: [
+      ["urine_sense", "尿意", ["あり", "時々", "なし"]],
+      ["stool_sense", "便意", ["あり", "時々", "なし"]],
+      ["excretion_action", "排泄動作", ["自立", "見守り", "一部介助", "全介助"]],
+      ["excretion_form", "排泄形態", ["トイレ", "ポータブル", "オムツ", "バルーン"]],
+      ["diaper", "オムツ・パッド", null],
+      ["excretion_times", "誘導・交換の時間帯", null],
+      ["excretion_note", "手順・注意点", null]
+    ]},
+    { title: "食事・水分", fields: [
+      ["eating_action", "摂取動作", ["自力摂取", "見守り", "一部介助", "全介助"]],
+      ["main_food", "主食の形態", ["米飯", "軟飯", "全粥", "ミキサー"]],
+      ["side_food", "副食の形態", ["普通食", "きざみ食", "ソフト食", "ミキサー"]],
+      ["choking", "むせの有無", ["なし", "あり"]],
+      ["thickener", "とろみ指示", null],
+      ["thickener_agent", "とろみ剤", null],
+      ["hydration", "水分補給", null],
+      ["eating_help", "食事介助の進め方", null]
+    ]},
+    { title: "入浴・口腔ケア・着脱・麻痺", fields: [
+      ["bath_form", "入浴形態", ["個浴", "機械浴", "シャワー", "清拭"]],
+      ["bath_note", "入浴時の注意点", null],
+      ["oral_care", "口腔ケア", ["自立", "見守り", "一部介助", "全介助"]],
+      ["dressing", "着脱", ["自立", "見守り", "一部介助", "全介助"]],
+      ["paralysis", "麻痺", ["なし", "右半身", "左半身", "両下肢"]]
+    ]},
+    { title: "IADL（生活のしやすさ）", fields: [
+      ["iadl_phone", "電話・連絡手段", ["自立", "介助が必要", "不可"]],
+      ["iadl_shopping", "買い物", ["自立", "介助が必要", "不可"]],
+      ["iadl_cooking", "食事の支度・調理", ["自立", "介助が必要", "不可"]],
+      ["iadl_housework", "家事・洗濯", ["自立", "介助が必要", "不可"]],
+      ["iadl_outing", "外出・交通手段", ["自立", "介助が必要", "不可"]]
+    ]},
+    { title: "ナースコール", fields: [
+      ["nurse_call", "ナースコール", ["押せる", "条件付きで押せる", "押せない"]],
+      ["nurse_call_note", "位置・注意点", null]
+    ]},
+    { title: "特記・手順", fields: [
+      ["special_note", "特記事項・注意事項", null],
+      ["care_steps", "介助手順・ルール", null]
+    ]}
+  ];
+  function profile(r) { return r.care_profile || {}; }
   function floorOf(room) {
     const n = parseInt(room, 10);
     return isNaN(n) ? "その他" : Math.floor(n / 100) + "階";
   }
   function badges(r) {
+    const p = profile(r);
     let b = "";
     if (r.care_level) b += '<span class="form-badge">' + escapeHtml(r.care_level) + "</span>";
-    if (r.meal_form) b += '<span class="form-badge">' + escapeHtml(r.meal_form) + "</span>";
-    FILTERS.forEach(function (f) {
-      if (r[f.key]) b += '<span class="form-badge">' + f.label + "</span>";
-    });
+    if (p.main_food || p.side_food) b += '<span class="form-badge">' + escapeHtml([p.main_food, p.side_food].filter(Boolean).join("・")) + "</span>";
+    if (p.thickener) b += '<span class="form-badge">' + escapeHtml(p.thickener) + "</span>";
+    if (p.choking === "あり") b += '<span class="form-badge">むせ注意</span>';
+    if (r.bath_days) b += '<span class="form-badge">入浴 ' + escapeHtml(r.bath_days) + "</span>";
+    if (p.nurse_call) b += '<span class="form-badge">' + escapeHtml(p.nurse_call === "押せる" ? "ナースコール可" : p.nurse_call) + "</span>";
+    FILTERS.forEach(function (f) { if (r[f.key]) b += '<span class="form-badge">' + f.label + "</span>"; });
     return b;
   }
   function renderChips() {
     const floors = ["すべて"];
     residents.forEach(function (r) { const f = floorOf(r.room); if (floors.indexOf(f) < 0) floors.push(f); });
     document.getElementById("floorChips").innerHTML = floors.map(function (f) {
-      return '<button type="button" class="amount-chip' + (floorFilter === f ? " selected" : "") + '" data-floor="' + f + '">' + f + "</button>";
+      const count = f === "すべて" ? residents.length : residents.filter(function (r) { return floorOf(r.room) === f; }).length;
+      return '<button type="button" class="amount-chip' + (floorFilter === f ? " selected" : "") + '" data-floor="' + f + '">' + f + " " + count + "</button>";
     }).join("");
     document.querySelectorAll("[data-floor]").forEach(function (b) {
       b.addEventListener("click", function () { floorFilter = b.dataset.floor; renderChips(); renderList(); });
@@ -430,8 +491,9 @@
     const el = document.getElementById("residentList");
     el.innerHTML = shown.length ? shown.map(function (r) {
       return '<div class="meal-row"><div class="meal-head"><span class="meal-name">' + escapeHtml(r.name)
-        + (r.room ? '<span class="room-badge">' + escapeHtml(r.room) + "</span>" : "") + badges(r) + "</span>"
+        + (r.room ? '<span class="room-badge">' + escapeHtml(r.room) + "</span>" : "") + "</span>"
         + '<button type="button" data-detail="' + r.id + '">詳細</button></div>'
+        + "<div>" + badges(r) + "</div>"
         + (r.allergy ? '<div class="allergy">アレルギー：' + escapeHtml(r.allergy) + "</div>" : "")
         + "</div>";
     }).join("") : "<p>該当する入居者がいません。</p>";
@@ -442,25 +504,39 @@
   function field(label, id, value) {
     return "<label>" + label + ' <input type="text" id="' + id + '" value="' + escapeHtml(value || "") + '"></label>';
   }
+  function profileField(r, key, label, options) {
+    const v = profile(r)[key] || "";
+    if (!options) return field(label, "pf_" + key, v);
+    return "<label>" + label + ' <select id="pf_' + key + '"><option value="">未登録</option>'
+      + options.map(function (o) { return '<option' + (o === v ? " selected" : "") + ">" + o + "</option>"; }).join("")
+      + "</select></label>";
+  }
   function showDetail(id) {
     const r = residents.find(function (x) { return x.id === id; });
     if (!r) return;
+    const p = profile(r);
     const el = document.getElementById("detailView");
     el.style.display = "block";
+    let summary = '<div class="summary-box"><strong>重要ケアサマリー</strong><br>'
+      + "食事形態：" + escapeHtml([p.main_food, p.side_food].filter(Boolean).join("・") || "未登録") + "<br>"
+      + "むせ・アレルギー：" + escapeHtml([p.choking === "あり" ? "むせあり" : "", r.allergy].filter(Boolean).join("／") || "未登録") + "<br>"
+      + "とろみ：" + escapeHtml(p.thickener || "未登録") + "<br>"
+      + "水分補給：" + escapeHtml(p.hydration || "未登録") + "<br>"
+      + "入浴：" + escapeHtml([r.bath_days, p.bath_form].filter(Boolean).join("／") || "未登録") + "<br>"
+      + "ナースコール：" + escapeHtml(p.nurse_call || "未登録") + "</div>";
     el.innerHTML = '<div class="stop-box"><h3>' + escapeHtml(r.name) + (r.room ? "（" + escapeHtml(r.room) + "）" : "") + "</h3>"
-      + "<p>" + escapeHtml([r.care_level, r.meal_form, r.mobility, r.gender].filter(Boolean).join(" ／ ")) + "</p>"
+      + "<p>" + escapeHtml([r.care_level, r.mobility, r.gender].filter(Boolean).join(" ／ ")) + "</p>"
+      + summary
+      + SECTIONS.map(function (sec) {
+          return "<h4>" + sec.title + "</h4>" + sec.fields.map(function (f) { return profileField(r, f[0], f[1], f[2]); }).join("");
+        }).join("")
+      + "<h4>義歯・補聴器・体位交換・お薬</h4>"
       + field("義歯（種類・保管場所・ポリグリップ等）", "fDenture", r.denture)
       + field("補聴器（耳・保管場所・電池等）", "fHearing", r.hearing_aid)
       + field("体位交換（頻度・方法・注意）", "fPosition", r.position_change)
       + field("薬アレルギー", "fMedAllergy", r.med_allergy)
       + field("お薬メモ（服薬方法・粉砕可否・配薬注意・確認日）", "fMedNote", r.med_note)
-      + field("ADL（食事・排泄・入浴・更衣・整容・移動）", "fAdl", r.adl)
-      + field("IADL（服薬管理・金銭管理・電話・買い物等）", "fIadl", r.iadl)
-      + field("認知・コミュニケーション", "fCognition", r.cognition)
-      + field("排泄（オムツ交換・トイレ誘導等）", "fExcretion", r.excretion)
-      + field("移乗・移動の注意", "fTransfer", r.transfer_note)
-      + field("その他ケアメモ", "fCareNote", r.care_note)
-      + field("入浴曜日（例：月・木）", "fBathDays", r.bath_days)
+      + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
       + '<button type="button" id="saveDetailBtn">保存する</button> <button type="button" id="closeDetailBtn">閉じる</button>'
       + '<p id="detailStatus"></p>'
       + '<h4>この入居者の申し送り</h4><div id="residentHandovers">読み込み中…</div></div>';
@@ -468,18 +544,20 @@
     el.scrollIntoView({ behavior: "smooth" });
     document.getElementById("closeDetailBtn").addEventListener("click", function () { el.style.display = "none"; });
     document.getElementById("saveDetailBtn").addEventListener("click", async function () {
+      const newProfile = {};
+      SECTIONS.forEach(function (sec) {
+        sec.fields.forEach(function (f) {
+          const v = document.getElementById("pf_" + f[0]).value.trim();
+          if (v) newProfile[f[0]] = v;
+        });
+      });
       const patch = {
+        care_profile: newProfile,
         denture: document.getElementById("fDenture").value.trim(),
         hearing_aid: document.getElementById("fHearing").value.trim(),
         position_change: document.getElementById("fPosition").value.trim(),
         med_allergy: document.getElementById("fMedAllergy").value.trim(),
         med_note: document.getElementById("fMedNote").value.trim(),
-        adl: document.getElementById("fAdl").value.trim(),
-        iadl: document.getElementById("fIadl").value.trim(),
-        cognition: document.getElementById("fCognition").value.trim(),
-        excretion: document.getElementById("fExcretion").value.trim(),
-        transfer_note: document.getElementById("fTransfer").value.trim(),
-        care_note: document.getElementById("fCareNote").value.trim(),
         bath_days: document.getElementById("fBathDays").value.trim()
       };
       const { error } = await db.from("residents").update(patch).eq("id", r.id);
