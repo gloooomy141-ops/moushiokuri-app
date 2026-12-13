@@ -462,7 +462,9 @@
       + field("その他ケアメモ", "fCareNote", r.care_note)
       + field("入浴曜日（例：月・木）", "fBathDays", r.bath_days)
       + '<button type="button" id="saveDetailBtn">保存する</button> <button type="button" id="closeDetailBtn">閉じる</button>'
-      + '<p id="detailStatus"></p></div>';
+      + '<p id="detailStatus"></p>'
+      + '<h4>この入居者の申し送り</h4><div id="residentHandovers">読み込み中…</div></div>';
+    loadResidentHandovers(r);
     el.scrollIntoView({ behavior: "smooth" });
     document.getElementById("closeDetailBtn").addEventListener("click", function () { el.style.display = "none"; });
     document.getElementById("saveDetailBtn").addEventListener("click", async function () {
@@ -487,6 +489,21 @@
       st.textContent = "保存しました。";
       renderList();
     });
+  }
+  async function loadResidentHandovers(r) {
+    const el = document.getElementById("residentHandovers");
+    if (!el) return;
+    const targets = [r.name];
+    if (r.room) targets.push(r.room + " " + r.name);
+    const { data, error } = await db.from("handovers").select("*").in("target", targets)
+      .order("created_at", { ascending: false }).limit(20);
+    if (error) { el.textContent = "エラー: " + error.message; return; }
+    el.innerHTML = data && data.length ? data.map(function (h) {
+      const d = new Date(h.created_at);
+      const when = (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      return '<div class="meal-row"><div class="meal-note">' + when + " ／ " + escapeHtml(h.author || "") + "</div>"
+        + "<div>" + escapeHtml(h.content || "") + "</div></div>";
+    }).join("") : "<p>申し送りはまだありません。</p>";
   }
   async function loadAll() {
     const { data, error } = await db.from("residents").select("*").eq("active", true);
