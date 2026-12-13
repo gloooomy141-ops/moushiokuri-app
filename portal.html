@@ -303,7 +303,8 @@
   };
   function renderMenu() {
     const feat = window.__features || {};
-    const order = window.__menuOrder || Object.keys(MENU_CARDS);
+    const order = (window.__menuOrder || []).slice();
+    Object.keys(MENU_CARDS).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     const groups = ["記録・共有", "連絡", "管理・確認"];
     const el = document.getElementById("menuGroups");
     el.innerHTML = groups.map(function (g) {
