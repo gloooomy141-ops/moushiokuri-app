@@ -539,7 +539,7 @@
     const statutory = videos.filter(function (v) { return v.statutory; });
     let html = "<p class=\"subtitle\">" + escapeHtml(viewUserName) + "さんの" + fy + "年度 法定研修計画</p>";
     months.forEach(function (ym) {
-      const list = statutory.filter(function (v) { return v.scheduled_month === ym; });
+      const list = statutory.filter(function (v) { return v.scheduled_month === ym || v.scheduled_month2 === ym; });
       html += '<div class="month-row' + (ym === curMonth ? " current" : "") + '"><b>' + ym.slice(0, 4) + "年" + Number(ym.slice(5, 7)) + "月</b>";
       if (!list.length) html += '<div class="mc-meta">予定なし</div>';
       list.forEach(function (v) {
@@ -580,7 +580,7 @@
     document.getElementById("videoList").innerHTML = rows.length ? rows.map(function (v) {
       const done = completionOf(v.id, currentUserId);
       const statusHtml = v.statutory ? ' <span class="' + (done ? "status-done" : "status-todo") + '">' + (done ? "完了" : "未受講") + "</span>" : "";
-      const metaHtml = v.statutory ? (v.scheduled_month ? "実施予定：" + v.scheduled_month + " ／ " : "") + "問題" + questionsOf(v.id).length + "問 ／ ♥ " + likeCount(v.id) : "♥ " + likeCount(v.id) + " ／ コメント" + commentsOf(v.id).length + "件";
+      const metaHtml = v.statutory ? (v.scheduled_month ? "実施予定：" + v.scheduled_month + (v.scheduled_month2 ? "・" + v.scheduled_month2 : "") + " ／ " : "") + "問題" + questionsOf(v.id).length + "問 ／ ♥ " + likeCount(v.id) : "♥ " + likeCount(v.id) + " ／ コメント" + commentsOf(v.id).length + "件";
       return '<div class="manual-card" data-open="' + v.id + '"><span class="cat-badge">' + escapeHtml(v.category_name || "その他") + "</span><b>" + escapeHtml(v.title) + "</b>" + statusHtml + '<div class="mc-meta">' + metaHtml + "</div></div>";
     }).join("") : '<p class="subtitle">動画はありません。</p>';
     bindOpen();
@@ -833,7 +833,7 @@
     const statutory = videos.filter(function (v) { return v.statutory; });
     let html = '<table class="plan"><tr><th>実施予定月</th><th>研修名</th><th>完了</th><th>未受講者</th></tr>';
     months.forEach(function (ym) {
-      const list = statutory.filter(function (v) { return v.scheduled_month === ym; });
+      const list = statutory.filter(function (v) { return v.scheduled_month === ym || v.scheduled_month2 === ym; });
       if (!list.length) { html += "<tr><td>" + ym + "</td><td>（予定なし）</td><td></td><td></td></tr>"; return; }
       list.forEach(function (v) {
         const doneIds = completions.filter(function (c) { return c.video_id === v.id; }).map(function (c) { return c.user_id; });
