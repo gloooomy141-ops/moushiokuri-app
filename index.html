@@ -926,24 +926,45 @@
     load();
   })();
 
-  // テンプレート＋月次印刷
+  // テンプレート＋月次印刷（カテゴリー連動・よく使う順・5個表示）
   let handoverTemplates = [];
+  let tplExpanded = false;
+  function normalizeTpl(t) {
+    return typeof t === "string" ? { text: t, category_id: null, uses: 0 } : t;
+  }
   async function loadTemplates() {
     const { data } = await db.from("app_settings").select("*").eq("key", "handover_templates").maybeSingle();
-    try { handoverTemplates = data ? JSON.parse(data.value) : []; } catch (e) { handoverTemplates = []; }
+    try { handoverTemplates = (data ? JSON.parse(data.value) : []).map(normalizeTpl); } catch (e) { handoverTemplates = []; }
     renderTemplates();
+  }
+  function visibleTemplates() {
+    const catVal = document.getElementById("category").value;
+    const catId = catVal && catVal !== "none" ? Number(catVal) : null;
+    return handoverTemplates
+      .map(function (t, i) { return { t: t, i: i }; })
+      .filter(function (x) { return !catId || !x.t.category_id || x.t.category_id === catId; })
+      .sort(function (a, b) { return (b.t.uses || 0) - (a.t.uses || 0); });
   }
   function renderTemplates() {
     const box = document.getElementById("tplChips");
-    box.innerHTML = handoverTemplates.map(function (t, i) {
-      return '<button type="button" class="tpl-chip" data-tpl="' + i + '">' + escapeHtml(t.slice(0, 20)) + '</button>'
-        + '<button type="button" class="small-btn" data-tpldel="' + i + '" title="削除">×</button>';
-    }).join("") || '<span class="subtitle">まだありません</span>';
+    const vis = visibleTemplates();
+    const shown = tplExpanded ? vis : vis.slice(0, 5);
+    let html = shown.map(function (x) {
+      return '<button type="button" class="tpl-chip" data-tpl="' + x.i + '">' + escapeHtml(x.t.text.slice(0, 20)) + '</button>'
+        + '<button type="button" class="small-btn" data-tpldel="' + x.i + '" title="削除">×</button>';
+    }).join("");
+    if (vis.length > 5) {
+      html += '<button type="button" class="small-btn" id="tplMore">' + (tplExpanded ? "閉じる" : "もっと見る（全" + vis.length + "件）") + "</button>";
+    }
+    box.innerHTML = html || '<span class="subtitle">まだありません</span>';
     box.querySelectorAll("[data-tpl]").forEach(function (b) {
-      b.addEventListener("click", function () {
+      b.addEventListener("click", async function () {
+        const tpl = handoverTemplates[Number(b.dataset.tpl)];
         const ta = document.getElementById("content");
-        ta.value = (ta.value ? ta.value + "\n" : "") + handoverTemplates[Number(b.dataset.tpl)];
+        ta.value = (ta.value ? ta.value + "\n" : "") + tpl.text;
         ta.focus();
+        tpl.uses = (tpl.uses || 0) + 1;
+        await saveTemplates();
       });
     });
     box.querySelectorAll("[data-tpldel]").forEach(function (b) {
@@ -953,15 +974,19 @@
         await saveTemplates();
       });
     });
+    const more = document.getElementById("tplMore");
+    if (more) more.addEventListener("click", function () { tplExpanded = !tplExpanded; renderTemplates(); });
   }
   async function saveTemplates() {
     await db.from("app_settings").upsert({ key: "handover_templates", value: JSON.stringify(handoverTemplates) });
     renderTemplates();
   }
+  document.getElementById("category").addEventListener("change", renderTemplates);
   document.getElementById("tplAdd").addEventListener("click", async function () {
     const v = document.getElementById("content").value.trim();
     if (!v) { alert("先に本文を書いてください。"); return; }
-    handoverTemplates.push(v);
+    const catVal = document.getElementById("category").value;
+    handoverTemplates.push({ text: v, category_id: catVal && catVal !== "none" ? Number(catVal) : null, uses: 0 });
     await saveTemplates();
     alert("テンプレートに登録しました。");
   });
