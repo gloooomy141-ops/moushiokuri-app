@@ -128,9 +128,10 @@
     body { background: #ffffff; }
     .app-nav, .topbar, #offlineBanner, #idleBanner, #palette, #editToggleBtn, #printBtn, #copyPrevBtn, #prevDayBtn, #nextDayBtn, #todayBtn, #logBox { display: none !important; }
     #gridWrap { overflow: visible; }
-    .ws-table { font-size: 10px; }
-    .ws-table th, .ws-table td { min-width: 14px; height: 16px; padding: 0; }
-    .ws-table .ws-staff { position: static; min-width: 60px; }
+    .ws-table { font-size: 8px; width: 100%; table-layout: fixed; }
+    .ws-table th, .ws-table td { min-width: 0; height: 14px; padding: 0; overflow: hidden; }
+    .ws-table .ws-staff { position: static; width: 56px; min-width: 56px; }
+    #wsWarn, #bathAssignRow, #breakRow, #memoRow { display: none !important; }
   }
 
   /* design pack 2026-12-13 */
@@ -182,7 +183,7 @@
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
   <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
-  <div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
+  <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
 </div>
 
 <div class="card" id="breakCard">
@@ -560,6 +561,25 @@
     const d = new Date(currentDate() + "T00:00:00");
     const youbi = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
     document.getElementById("dayInfo").textContent = currentDate() + "（" + youbi + "） " + slotTime(0) + "〜" + slotTime(n) + " ／ " + (currentTab === "bath" ? "入居者 " + residents.length + "名" : "職員 " + roster.length + "名");
+    const warnEl = document.getElementById("wsWarn");
+    if (warnEl && currentTab === "staff") {
+      const wday = weekdayOf(currentDate());
+      const staffOf = {};
+      Object.keys(cellResidents).forEach(function (k) {
+        if (!cellResidents[k]) return;
+        if (!staffOf[cellResidents[k]]) staffOf[cellResidents[k]] = {};
+        staffOf[cellResidents[k]][k.split("|")[0]] = true;
+      });
+      const missing = residents.filter(function (r) { return bathCells[r.id + "|" + wday]; }).filter(function (r) {
+        const need = r.two_person ? 2 : 1;
+        const got = staffOf[r.name] ? Object.keys(staffOf[r.name]).length : 0;
+        return got < need;
+      });
+      if (missing.length) {
+        warnEl.style.display = "block";
+        warnEl.textContent = "⚠ 入浴の担当が足りていません：" + missing.map(function (r) { return r.room + " " + r.name; }).join("、");
+      } else warnEl.style.display = "none";
+    } else if (warnEl) warnEl.style.display = "none";
   }
   function renderWeeklyGrid() {
     const youbi = ["月", "火", "水", "木", "金", "土", "日"];
@@ -602,6 +622,10 @@
         const slot = startSlot + i;
         const cell = document.querySelector('.ws-cell[data-user="' + td.dataset.user + '"][data-slot="' + slot + '"]');
         if (!cell) continue;
+        if (cells[td.dataset.user + "|" + slot] === "休" && !window._bathBreakWarned) {
+          window._bathBreakWarned = true;
+          alert("休憩の時間に入浴が入っています。");
+        }
         strokeChanges[td.dataset.user + "|" + slot] = selectedCode;
         const sel = document.getElementById("bathResident");
         const r = sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;

@@ -1494,8 +1494,17 @@
     const list = data || [];
     document.getElementById("wsCodeList").innerHTML = list.length ? list.map(function (c) {
       return '<div class="master-row"><span class="master-name"><span style="background:' + escapeHtml(c.color) + ';padding:2px 8px;border-radius:4px">' + escapeHtml(c.code) + "</span> " + escapeHtml(c.name) + (c.kind === "bath" ? "（入浴）" : "（分担）") + (c.active ? "" : "（無効）") + "</span>"
-        + '<span><button type="button" data-ws-up="' + c.id + '">▲</button><button type="button" data-ws-down="' + c.id + '">▼</button><button type="button" data-ws-toggle="' + c.id + '">' + (c.active ? "無効化" : "有効化") + '</button><button type="button" data-ws-del="' + c.id + '">削除</button></span></div>';
+        + '<span><button type="button" data-ws-edit="' + c.id + '">編集</button><button type="button" data-ws-up="' + c.id + '">▲</button><button type="button" data-ws-down="' + c.id + '">▼</button><button type="button" data-ws-toggle="' + c.id + '">' + (c.active ? "無効化" : "有効化") + '</button><button type="button" data-ws-del="' + c.id + '">削除</button></span></div>';
     }).join("") : '<p class="subtitle">コードがありません。</p>';
+    document.querySelectorAll("[data-ws-edit]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const c = list.find(function (x) { return x.id === Number(b.dataset.wsEdit); });
+        const name = prompt("名前", c.name); if (name === null) return;
+        const color = prompt("色（例：#fde68a）", c.color); if (color === null) return;
+        await db.from("ws_codes").update({ name: name.trim() || c.name, color: color.trim() || c.color }).eq("id", c.id);
+        loadWsMaster();
+      });
+    });
     document.querySelectorAll("[data-ws-del]").forEach(function (b) {
       b.addEventListener("click", async function () { if (!confirm("このコードを削除しますか？")) return; await db.from("ws_codes").delete().eq("id", Number(b.dataset.wsDel)); loadWsMaster(); });
     });
