@@ -69,6 +69,9 @@
   .search-hit { border-top: 1px solid #e0e0e0; padding: 8px 0; }
   .search-kind { display: inline-block; background: #e3f2fd; border-radius: 6px; padding: 1px 8px; font-size: 12px; margin-right: 6px; }
   body.dark .search-box { border-color: #444; }
+  .search-row { display: flex; gap: 8px; margin-top: 6px; }
+  .search-row input { flex: 1; min-height: 42px; box-sizing: border-box; margin: 0; }
+  .search-row button { flex: 0 0 auto; }
 </style>
 </head>
 <body>
@@ -94,10 +97,11 @@
 </div>
 
 <div class="search-box">
-  <label>横断検索（申し送り・議事録・事故報告・マニュアル）
+  <div>横断検索（申し送り・議事録・事故報告・マニュアル）</div>
+  <div class="search-row">
     <input type="text" id="globalSearch" placeholder="言葉を入れて検索">
-  </label>
-  <button type="button" id="globalSearchBtn">検索する</button>
+    <button type="button" id="globalSearchBtn">検索する</button>
+  </div>
   <div id="globalSearchResults"></div>
 </div>
 <div id="menuGroups"></div>
