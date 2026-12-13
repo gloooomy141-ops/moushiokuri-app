@@ -126,6 +126,12 @@
   .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
   .filter-row label { flex: 1 1 140px; margin: 0; }
   .filter-row label.wide { flex: 2 1 200px; }
+  .settings-box { border: 1px solid #ccc; border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .settings-box summary { font-weight: bold; cursor: pointer; }
+  .stat-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .stat-label { flex: 0 0 110px; font-size: 13px; }
+  .stat-bar { background: #c62828; height: 16px; border-radius: 4px; min-width: 2px; }
+  body.dark .settings-box { border-color: #444; }
 </style>
 </head>
 <body>
@@ -140,6 +146,10 @@
 
 <div id="listView">
 <div id="summaryBox"></div>
+<details class="settings-box" id="statsBox">
+<summary>集計（月別・場所別・時間帯別）</summary>
+<div id="statsBody">読み込み中…</div>
+</details>
 <details id="createBox">
 <summary>事故・ヒヤリハットを報告する</summary>
 <h3>1. 基本情報</h3>
@@ -765,6 +775,7 @@
       '<div class="summary-box"><b>今月の報告 ' + monthRows.length + '件</b>（ヒヤリハット ' + hiyari + '件）'
       + (eventLine ? '<div class="mc-meta">事象別：' + eventLine + "</div>" : "")
       + '<div class="mc-meta">重大な事故（未完了）' + seriousOpen + '件 ／ 自分の未読 ' + unread + '件</div></div>';
+    renderStats();
   }
   function filteredAccidents() {
     const ym = document.getElementById("monthInput").value;
@@ -975,6 +986,32 @@
     loadAll();
   })();
 
+
+  // 集計グラフ
+  function renderStats() {
+    const rows = accidents.filter(function (a) { return !a.is_draft; });
+    function tally(keyFn) {
+      const m = {};
+      rows.forEach(function (a) { const k = keyFn(a); if (k) m[k] = (m[k] || 0) + 1; });
+      return Object.keys(m).sort().map(function (k) { return [k, m[k]]; });
+    }
+    function bars(title, pairs) {
+      if (!pairs.length) return "<h4>" + title + "</h4><p>データがありません。</p>";
+      const max = Math.max.apply(null, pairs.map(function (p) { return p[1]; }));
+      return "<h4>" + title + "</h4>" + pairs.map(function (p) {
+        return '<div class="stat-row"><span class="stat-label">' + escapeHtml(p[0]) + '</span>'
+          + '<span class="stat-bar" style="width:' + Math.round(p[1] / max * 55) + '%"></span><span>' + p[1] + "件</span></div>";
+      }).join("");
+    }
+    const byMonth = tally(function (a) { return a.occurred_at ? localDateStr(new Date(a.occurred_at)).slice(0, 7) : ""; });
+    const byPlace = tally(function (a) { return a.place || "未記入"; }).sort(function (x, y) { return y[1] - x[1]; });
+    const byHour = tally(function (a) {
+      if (!a.occurred_at) return "";
+      const h = new Date(a.occurred_at).getHours();
+      return h < 6 ? "夜間(0-6時)" : h < 12 ? "午前(6-12時)" : h < 18 ? "午後(12-18時)" : "夕夜(18-24時)";
+    });
+    document.getElementById("statsBody").innerHTML = bars("月別", byMonth) + bars("場所別", byPlace) + bars("時間帯別", byHour);
+  }
 </script>
 </body>
 </html>

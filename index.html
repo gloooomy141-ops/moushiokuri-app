@@ -98,6 +98,12 @@
   .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
   .filter-row label { flex: 1 1 140px; margin: 0; }
   .filter-row label.wide { flex: 2 1 200px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .tpl-chip { min-height: 34px; padding: 4px 12px; border-radius: 999px; }
+  @media print {
+    .topbar, .settings-box, .month-nav, .ranking, .app-nav, label, button { display: none !important; }
+    .card { break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
@@ -151,9 +157,12 @@
   <label>動画などのURL（任意）
     <input id="linkUrl" placeholder="https://www.youtube.com/watch?v=...">
   </label>
+  <div>テンプレート（タップで本文に入ります）</div>
+  <div id="tplChips" class="chip-row"></div>
   <label>内容
     <textarea id="content" rows="3" placeholder="テスト申し送り"></textarea>
   </label>
+  <button type="button" id="tplAdd" class="small-btn">本文をテンプレートに登録</button>
   <button type="submit">申し送りを入れる</button>
 </form>
 <p id="status"></p>
@@ -163,6 +172,7 @@
 <span id="monthLabel"></span>
 <button type="button" id="nextMonth">次の月 ▶</button>
 <button type="button" id="allMonths">すべて</button>
+<button type="button" id="printMonth">この月を印刷</button>
   </div>
 <div id="ranking" class="ranking"></div>
 <label>絞り込み
@@ -914,6 +924,48 @@
     await loadMasters();
     load();
   })();
+
+  // テンプレート＋月次印刷
+  let handoverTemplates = [];
+  async function loadTemplates() {
+    const { data } = await db.from("app_settings").select("*").eq("key", "handover_templates").maybeSingle();
+    try { handoverTemplates = data ? JSON.parse(data.value) : []; } catch (e) { handoverTemplates = []; }
+    renderTemplates();
+  }
+  function renderTemplates() {
+    const box = document.getElementById("tplChips");
+    box.innerHTML = handoverTemplates.map(function (t, i) {
+      return '<button type="button" class="tpl-chip" data-tpl="' + i + '">' + escapeHtml(t.slice(0, 20)) + '</button>'
+        + '<button type="button" class="small-btn" data-tpldel="' + i + '" title="削除">×</button>';
+    }).join("") || '<span class="subtitle">まだありません</span>';
+    box.querySelectorAll("[data-tpl]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const ta = document.getElementById("content");
+        ta.value = (ta.value ? ta.value + "\n" : "") + handoverTemplates[Number(b.dataset.tpl)];
+        ta.focus();
+      });
+    });
+    box.querySelectorAll("[data-tpldel]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        if (!confirm("このテンプレートを消しますか？")) return;
+        handoverTemplates.splice(Number(b.dataset.tpldel), 1);
+        await saveTemplates();
+      });
+    });
+  }
+  async function saveTemplates() {
+    await db.from("app_settings").upsert({ key: "handover_templates", value: JSON.stringify(handoverTemplates) });
+    renderTemplates();
+  }
+  document.getElementById("tplAdd").addEventListener("click", async function () {
+    const v = document.getElementById("content").value.trim();
+    if (!v) { alert("先に本文を書いてください。"); return; }
+    handoverTemplates.push(v);
+    await saveTemplates();
+    alert("テンプレートに登録しました。");
+  });
+  document.getElementById("printMonth").addEventListener("click", function () { window.print(); });
+  loadTemplates();
 </script>
 </body>
 </html>
