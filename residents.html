@@ -178,7 +178,9 @@
   .page-tabs { display: flex; gap: 8px; margin: 10px 0; }
   .page-tabs button { flex: 1; width: auto; }
   .page-tabs button.active { background: #2e7d32; color: #ffffff; }
-  #cleaningTable table { table-layout: fixed; }
+  #cleaningTable table, #bathTable table { table-layout: fixed; }
+  #bathTable select { width: 100%; min-width: 0; padding: 6px 2px; font-size: 14px; }
+  #bathTable th, #bathTable td { padding: 4px 2px; text-align: center; }
   #cleaningTable select { width: 100%; min-width: 0; padding: 6px 2px; font-size: 14px; }
   #cleaningTable th, #cleaningTable td { padding: 4px 2px; text-align: center; }
 </style>
@@ -195,6 +197,7 @@
 <div class="page-tabs">
   <button type="button" id="tabList" class="active">入居者一覧</button>
   <button type="button" id="tabCleaning">清掃・シーツ週間表</button>
+  <button type="button" id="tabBath">入浴週間表</button>
 </div>
 <div id="listSection">
 <div class="chip-row" id="floorChips"></div>
@@ -205,6 +208,10 @@
 <div id="cleaningSection" style="display:none">
 <h3>清掃・シーツ交換 週間一覧表</h3>
 <div id="cleaningTable">読み込み中…</div>
+</div>
+<div id="bathSection" style="display:none">
+<h3>入浴 週間一覧表</h3>
+<div id="bathTable">読み込み中…</div>
 </div>
 <div id="detailView" style="display:none"></div>
 <nav class="app-nav">
@@ -689,11 +696,14 @@
   function setPageTab(which) {
     document.getElementById("tabList").classList.toggle("active", which === "list");
     document.getElementById("tabCleaning").classList.toggle("active", which === "cleaning");
+    document.getElementById("tabBath").classList.toggle("active", which === "bath");
     document.getElementById("listSection").style.display = which === "list" ? "block" : "none";
     document.getElementById("cleaningSection").style.display = which === "cleaning" ? "block" : "none";
+    document.getElementById("bathSection").style.display = which === "bath" ? "block" : "none";
   }
   document.getElementById("tabList").addEventListener("click", function () { setPageTab("list"); });
   document.getElementById("tabCleaning").addEventListener("click", function () { setPageTab("cleaning"); });
+  document.getElementById("tabBath").addEventListener("click", function () { setPageTab("bath"); });
   const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
   let cleaningSchedule = {};
   async function loadCleaning() {
@@ -735,6 +745,50 @@
       document.getElementById("cleaningStatus").textContent = error ? "エラー: " + error.message : "保存しました。";
     });
   }
+
+  const BATH_CODES = [["", "－", "transparent"], ["個", "個", "#2e7d32"], ["機", "機", "#1565c0"], ["シ", "シ", "#6a1b9a"], ["拭", "拭", "#ef6c00"]];
+  async function loadBathWeekly() {
+    const el = document.getElementById("bathTable");
+    if (!el) return;
+    const { data } = await db.from("ws_bath_weekly").select("*");
+    const map = {};
+    (data || []).forEach(function (c) { map[c.resident_id + "|" + c.weekday] = c.code_char; });
+    let html = '<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%"><tr><th>入居者</th>'
+      + WEEKDAYS.map(function (w) { return "<th>" + w + "</th>"; }).join("") + "</tr>";
+    residents.forEach(function (r) {
+      html += "<tr><th>" + escapeHtml((r.room ? r.room + " " : "") + r.name) + "</th>"
+        + WEEKDAYS.map(function (w, i) {
+            const v = map[r.id + "|" + i] || "";
+            const found = BATH_CODES.find(function (c) { return c[0] === v; });
+            const bg = found ? found[2] : "transparent";
+            return '<td style="background:' + bg + '"><select data-bath-resident="' + r.id + '" data-bath-name="' + escapeHtml(r.name) + '" data-bath-day="' + i + '" style="background:transparent;color:inherit">'
+              + BATH_CODES.map(function (c) {
+                  return '<option value="' + c[0] + '"' + (c[0] === v ? " selected" : "") + ">" + c[1] + "</option>";
+                }).join("") + "</select></td>";
+          }).join("") + "</tr>";
+    });
+    html += '</table><p class="subtitle">個=個浴 機=機械浴 シ=シャワー 拭=清拭。選ぶとその場で保存されます。</p><p id="bathStatus"></p>';
+    el.innerHTML = html;
+    el.querySelectorAll("[data-bath-resident]").forEach(function (sel) {
+      sel.addEventListener("change", async function () {
+        const rid = Number(sel.dataset.bathResident);
+        const day = Number(sel.dataset.bathDay);
+        const v = sel.value;
+        const found = BATH_CODES.find(function (c) { return c[0] === v; });
+        sel.parentElement.style.background = found ? found[2] : "transparent";
+        const st = document.getElementById("bathStatus");
+        if (v) {
+          const { error } = await db.from("ws_bath_weekly").upsert(
+            { resident_id: rid, resident_name: sel.dataset.bathName, weekday: day, code_char: v },
+            { onConflict: "resident_id,weekday" });
+          st.textContent = error ? "エラー: " + error.message : "保存しました。";
+        } else {
+          const { error } = await db.from("ws_bath_weekly").delete().eq("resident_id", rid).eq("weekday", day);
+          st.textContent = error ? "エラー: " + error.message : "消しました。";
+        }
+      });
+    });
+  }
   async function loadAll() {
     const { data, error } = await db.from("residents").select("*").eq("active", true);
     if (error) { document.getElementById("residentList").textContent = "エラー: " + error.message; return; }
@@ -742,6 +796,7 @@
     renderChips();
     renderList();
     loadCleaning();
+    loadBathWeekly();
   }
   document.getElementById("searchInput").addEventListener("input", renderList);
   (async function () {
