@@ -177,7 +177,6 @@
 <div class="card">
   <div class="mode-tabs">
   <button type="button" id="tabStaff" class="active">職員分担</button>
-  <button type="button" id="tabBath">入居者入浴</button>
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
@@ -800,7 +799,6 @@
   function setTab(tab) {
     currentTab = tab;
     document.getElementById("tabStaff").classList.toggle("active", tab === "staff");
-    document.getElementById("tabBath").classList.toggle("active", tab === "bath");
     document.getElementById("breakCard").style.display = tab === "bath" ? "none" : "block";
     document.getElementById("copyPrevBtn").style.display = tab === "bath" ? "none" : "";
     selectedCode = activeCodes().length ? activeCodes()[0].code : "";
@@ -809,7 +807,6 @@
     renderDetails();
   }
   document.getElementById("tabStaff").addEventListener("click", function () { setTab("staff"); });
-  document.getElementById("tabBath").addEventListener("click", function () { setTab("bath"); });
   async function applyBreak(startMinOfDay, minutes) {
     const uid = document.getElementById("breakStaff").value;
     if (!uid) return;
