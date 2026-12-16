@@ -580,6 +580,7 @@
       + field("体位交換（頻度・方法・注意）", "fPosition", r.position_change)
       + field("薬アレルギー", "fMedAllergy", r.med_allergy)
       + field("お薬メモ（服薬方法・粉砕可否・配薬注意・確認日）", "fMedNote", r.med_note)
+      + '<div>入浴曜日 <span id="bathDayBtns"></span></div>'
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
       + '<label>薬情の写真 <input type="file" id="fMedPhoto" accept="image/*"></label><div id="medPhotoBox"></div>'
       + "</div>"
@@ -600,6 +601,7 @@
       });
     });
     loadResidentHandovers(r);
+    renderBathDayBtns(r);
     if (r.med_photo_path) {
       db.storage.from("photos").createSignedUrl(r.med_photo_path, 3600).then(function (res) {
         if (res.data && res.data.signedUrl) {
@@ -786,6 +788,39 @@
           const { error } = await db.from("ws_bath_weekly").delete().eq("resident_id", rid).eq("weekday", day);
           st.textContent = error ? "エラー: " + error.message : "消しました。";
         }
+      });
+    });
+  }
+
+  async function renderBathDayBtns(r) {
+    const el = document.getElementById("bathDayBtns");
+    if (!el) return;
+    const { data } = await db.from("ws_bath_weekly").select("*").eq("resident_id", r.id);
+    const map = {};
+    (data || []).forEach(function (c) { map[c.weekday] = c.code_char; });
+    el.innerHTML = WEEKDAYS.map(function (w, i) {
+      const on = !!map[i];
+      return '<button type="button" class="small-btn" data-bathday="' + i + '" style="width:auto;margin:2px;'
+        + (on ? "background:#2e7d32;color:#ffffff" : "") + '">' + w + (on ? "・" + map[i] : "") + "</button>";
+    }).join("");
+    el.querySelectorAll("[data-bathday]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const day = Number(b.dataset.bathday);
+        if (map[day]) {
+          await db.from("ws_bath_weekly").delete().eq("resident_id", r.id).eq("weekday", day);
+          delete map[day];
+        } else {
+          await db.from("ws_bath_weekly").upsert(
+            { resident_id: r.id, resident_name: r.name, weekday: day, code_char: "個" },
+            { onConflict: "resident_id,weekday" });
+          map[day] = "個";
+        }
+        const daysText = WEEKDAYS.filter(function (w, i) { return map[i]; }).join("・");
+        document.getElementById("fBathDays").value = daysText;
+        await db.from("residents").update({ bath_days: daysText }).eq("id", r.id);
+        r.bath_days = daysText;
+        renderBathDayBtns(r);
+        loadBathWeekly();
       });
     });
   }
