@@ -175,6 +175,12 @@
   .detail-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 12px 0; }
   .detail-tabs button { flex: 1 0 auto; width: auto; padding: 10px 12px; border-radius: 10px; border: 1px solid #cccccc; background: #ffffff; font-weight: bold; }
   .detail-tabs button.active { background: #14532d; color: #ffffff; border-color: #14532d; }
+  .page-tabs { display: flex; gap: 8px; margin: 10px 0; }
+  .page-tabs button { flex: 1; width: auto; }
+  .page-tabs button.active { background: #2e7d32; color: #ffffff; }
+  #cleaningTable table { table-layout: fixed; }
+  #cleaningTable select { width: 100%; min-width: 0; padding: 6px 2px; font-size: 14px; }
+  #cleaningTable th, #cleaningTable td { padding: 4px 2px; text-align: center; }
 </style>
 </head>
 <body>
@@ -186,12 +192,20 @@
 <p class="subtitle">入居者ごとのケア情報（義歯・補聴器・体位交換・お薬メモなど）</p>
 <div id="offlineBanner" class="offline-banner">⚠ つながりません。紙の連絡ノートに書いておいてください。<button type="button" id="retryBtn">再試行</button></div>
 <div id="idleBanner" class="idle-banner">あと1分で自動ログアウトします。操作すると延長されます。</div>
+<div class="page-tabs">
+  <button type="button" id="tabList" class="active">入居者一覧</button>
+  <button type="button" id="tabCleaning">清掃・シーツ週間表</button>
+</div>
+<div id="listSection">
 <div class="chip-row" id="floorChips"></div>
 <div class="chip-row" id="filterChips"></div>
 <label>キーワード検索 <input type="text" id="searchInput" placeholder="名前・部屋番号で検索"></label>
 <div id="residentList"><p>読み込み中…</p></div>
+</div>
+<div id="cleaningSection" style="display:none">
 <h3>清掃・シーツ交換 週間一覧表</h3>
 <div id="cleaningTable">読み込み中…</div>
+</div>
 <div id="detailView" style="display:none"></div>
 <nav class="app-nav">
   <a href="index.html">申し送り</a>
@@ -671,6 +685,15 @@
     }).join("") : "<p>申し送りはまだありません。</p>";
   }
 
+
+  function setPageTab(which) {
+    document.getElementById("tabList").classList.toggle("active", which === "list");
+    document.getElementById("tabCleaning").classList.toggle("active", which === "cleaning");
+    document.getElementById("listSection").style.display = which === "list" ? "block" : "none";
+    document.getElementById("cleaningSection").style.display = which === "cleaning" ? "block" : "none";
+  }
+  document.getElementById("tabList").addEventListener("click", function () { setPageTab("list"); });
+  document.getElementById("tabCleaning").addEventListener("click", function () { setPageTab("cleaning"); });
   const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
   let cleaningSchedule = {};
   async function loadCleaning() {
