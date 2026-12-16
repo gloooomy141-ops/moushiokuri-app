@@ -548,7 +548,7 @@
     }).join("");
   }
   function showDetail(id) {
-    const r = residents.find(function (x) { return x.id === id; });
+    const r = residents.concat(departedResidents).find(function (x) { return x.id === id; });
     if (!r) return;
     const p = profile(r);
     const el = document.getElementById("detailView");
