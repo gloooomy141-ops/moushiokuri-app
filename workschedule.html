@@ -183,6 +183,7 @@
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
   <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
+  <p id="todayInfo" style="background:#e8f5e9;border:1px solid #2e7d32;border-radius:8px;padding:8px"></p>
   <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
 </div>
 
@@ -726,6 +727,26 @@
       return '<div class="mc-meta">' + escapeHtml(new Date(l.created_at).toLocaleString("ja-JP")) + " " + escapeHtml(l.user_name) + " " + escapeHtml(l.action) + " " + escapeHtml(l.detail) + "</div>";
     }).join("") : '<p class="subtitle">変更履歴はありません。</p>';
   }
+
+  async function renderTodayInfo(date) {
+    const el = document.getElementById("todayInfo");
+    if (!el) return;
+    const d = new Date(date + "T00:00:00");
+    const wd = (d.getDay() + 6) % 7;
+    const wdName = ["月", "火", "水", "木", "金", "土", "日"][wd];
+    const bathers = residents.filter(function (r) { return bathCells[r.id + "|" + wd]; })
+      .map(function (r) { return (r.room ? r.room + " " : "") + r.name + "（" + bathCells[r.id + "|" + wd] + "）"; });
+    let cleaningText = "";
+    try {
+      const { data } = await db.from("app_settings").select("value").eq("key", "cleaning_schedule").maybeSingle();
+      const sched = data && data.value ? JSON.parse(data.value) : {};
+      const parts = Object.keys(sched).sort().filter(function (f) { return sched[f][wd]; })
+        .map(function (f) { return f + "：" + sched[f][wd]; });
+      cleaningText = parts.length ? parts.join("、") : "なし";
+    } catch (e) { cleaningText = "（取得できません）"; }
+    el.textContent = "今日（" + wdName + "曜） 入浴：" + (bathers.length ? bathers.join("、") : "なし")
+      + " ／ 清掃・シーツ：" + cleaningText;
+  }
   async function loadAll() {
     try {
     const date = currentDate();
@@ -768,6 +789,7 @@
     document.getElementById("breakStaff").innerHTML = roster.map(function (p) { return '<option value="' + p.id + '">' + escapeHtml(p.display) + "</option>"; }).join("");
     renderPalette();
     renderBathAssign();
+    renderTodayInfo(date);
     renderGrid();
     renderDetails();
     loadLogs();
