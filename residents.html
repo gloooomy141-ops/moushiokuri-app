@@ -746,7 +746,7 @@
     });
   }
 
-  const BATH_CODES = [["", "－", "transparent"], ["個", "個", "#2e7d32"], ["機", "機", "#1565c0"], ["シ", "シ", "#6a1b9a"], ["拭", "拭", "#ef6c00"]];
+  const BATH_CODES = [["", "－", "transparent"], ["個", "個浴", "#2e7d32"], ["機", "機械浴", "#1565c0"], ["シ", "シャワー浴", "#6a1b9a"], ["拭", "清拭", "#ef6c00"]];
   async function loadBathWeekly() {
     const el = document.getElementById("bathTable");
     if (!el) return;
@@ -767,7 +767,7 @@
                 }).join("") + "</select></td>";
           }).join("") + "</tr>";
     });
-    html += '</table><p class="subtitle">個=個浴 機=機械浴 シ=シャワー 拭=清拭。選ぶとその場で保存されます。</p><p id="bathStatus"></p>';
+    html += '</table><p class="subtitle">選ぶとその場で保存されます。</p><p id="bathStatus"></p>';
     el.innerHTML = html;
     el.querySelectorAll("[data-bath-resident]").forEach(function (sel) {
       sel.addEventListener("change", async function () {
