@@ -180,7 +180,7 @@
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
-  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label></div>
+  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <p id="todayInfo" style="background:#e8f5e9;border:1px solid #2e7d32;border-radius:8px;padding:8px"></p>
   <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
@@ -436,15 +436,18 @@
     const d = new Date(dateStr + "T00:00:00");
     return (d.getDay() + 6) % 7; // 月=0
   }
+  let bathExtras = [];
   function renderBathAssign() {
     const sel = document.getElementById("bathResident");
     if (!sel) return;
     const w = weekdayOf(currentDate());
     const keepValue = sel.value;
-    const todayBathers = residents.filter(function (r) { return bathCells[r.id + "|" + w]; });
-    const others = residents.filter(function (r) { return !bathCells[r.id + "|" + w]; });
+    const todayBathers = residents.filter(function (r) { return bathCells[r.id + "|" + w] || bathExtras.indexOf(r.id) >= 0; });
+    const others = residents.filter(function (r) { return !bathCells[r.id + "|" + w] && bathExtras.indexOf(r.id) < 0; });
+    const extraSel = document.getElementById("bathExtraSelect");
+    if (extraSel) extraSel.innerHTML = others.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("");
     sel.innerHTML = '<option value="">入居者を選ぶ（任意）</option>'
-      + (todayBathers.length ? '<optgroup label="今日の入浴者">' + todayBathers.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + "）") + "</option>"; }).join("") + "</optgroup>" : "")
+      + (todayBathers.length ? '<optgroup label="今日の入浴者">' + todayBathers.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name + "（" + (bathCells[r.id + "|" + w] || "臨時") + "）") + "</option>"; }).join("") + "</optgroup>" : "")
       + '<optgroup label="全入居者">' + others.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("") + "</optgroup>";
     if (keepValue) sel.value = keepValue;
     const chips = document.getElementById("bathChips");
@@ -461,7 +464,7 @@
         const got = assignedStaff[r.name] ? Object.keys(assignedStaff[r.name]).length : 0;
         const done = got >= need;
         return '<button type="button" class="bath-chip' + (done ? " done" : "") + (sel.value === String(r.id) ? " active" : "") + '" data-bathres="' + r.id + '">'
-          + (done ? "✓ " : "") + escapeHtml(r.room + " " + r.name + "（" + bathCells[r.id + "|" + w] + (r.two_person ? "・2人介助 " + Math.min(got, 2) + "/2" : "") + "）") + "</button>";
+          + (done ? "✓ " : "") + escapeHtml(r.room + " " + r.name + "（" + (bathCells[r.id + "|" + w] || "臨時") + (r.two_person ? "・2人介助 " + Math.min(got, 2) + "/2" : "") + "）") + "</button>";
       }).join("") : '<span class="subtitle">今日の入浴者は登録されていません（入居者入浴タブで登録）</span>';
       const selRes = residents.find(function (r) { return String(r.id) === sel.value; });
       const selLabel = document.getElementById("bathSelected");
@@ -474,6 +477,16 @@
       });
     }
   }
+
+  document.getElementById("bathExtraAddBtn").addEventListener("click", async function () {
+    const sel = document.getElementById("bathExtraSelect");
+    if (!sel || !sel.value) return;
+    const rid = Number(sel.value);
+    if (bathExtras.indexOf(rid) < 0) bathExtras.push(rid);
+    await db.from("app_settings").upsert({ key: "bath_extra_" + currentDate(), value: JSON.stringify(bathExtras), updated_at: new Date().toISOString() });
+    renderBathAssign();
+    renderTodayInfo(currentDate());
+  });
   function activeRows() {
     if (currentTab === "bath") {
       return residents.map(function (r) {
@@ -733,8 +746,8 @@
     const d = new Date(date + "T00:00:00");
     const wd = (d.getDay() + 6) % 7;
     const wdName = ["月", "火", "水", "木", "金", "土", "日"][wd];
-    const bathers = residents.filter(function (r) { return bathCells[r.id + "|" + wd]; })
-      .map(function (r) { return (r.room ? r.room + " " : "") + r.name + "（" + bathCells[r.id + "|" + wd] + "）"; });
+    const bathers = residents.filter(function (r) { return bathCells[r.id + "|" + wd] || bathExtras.indexOf(r.id) >= 0; })
+      .map(function (r) { return (r.room ? r.room + " " : "") + r.name + "（" + (bathCells[r.id + "|" + wd] || "臨時") + "）"; });
     let cleaningText = "";
     try {
       const { data } = await db.from("app_settings").select("value").eq("key", "cleaning_schedule").maybeSingle();
@@ -786,6 +799,10 @@
     const { data: dayData } = await db.from("ws_days").select("memo").eq("work_date", date).single();
     document.getElementById("dayMemo").value = dayData ? dayData.memo : "";
     document.getElementById("breakStaff").innerHTML = roster.map(function (p) { return '<option value="' + p.id + '">' + escapeHtml(p.display) + "</option>"; }).join("");
+    try {
+      const { data: extraRow } = await db.from("app_settings").select("value").eq("key", "bath_extra_" + date).maybeSingle();
+      bathExtras = extraRow && extraRow.value ? JSON.parse(extraRow.value) : [];
+    } catch (e) { bathExtras = []; }
     renderPalette();
     renderBathAssign();
     renderTodayInfo(date);
