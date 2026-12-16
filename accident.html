@@ -203,6 +203,11 @@
 <p id="diagramStatus"></p>
 </div>
 <div id="pendingDiagrams"></div>
+<h3>発見・受診・行政報告</h3>
+<label>発見者 <input type="text" id="fDiscoverer" placeholder="例：夜勤の田中"></label>
+<label>バイタル <input type="text" id="fVitals" placeholder="例：血圧130/80、脈拍72、体温36.5"></label>
+<label>受診結果 <input type="text" id="fMedicalResult" placeholder="例：レントゲン異常なし、様子観察"></label>
+<label>行政への報告 <select id="fAdminReport"><option value="">未選択</option><option value="必要">必要</option><option value="不要">不要</option><option value="報告済み">報告済み</option></select></label>
 <h3>8. ご家族への対応・連絡記録</h3>
 <label>ご家族への連絡
 <select id="fFamilyStatus">
@@ -629,6 +634,10 @@
       family_by: document.getElementById("fFamilyBy").value.trim(),
       family_partner: formPartner,
       family_reaction: document.getElementById("fFamilyReaction").value.trim(),
+      discoverer: document.getElementById("fDiscoverer").value.trim(),
+      vitals: document.getElementById("fVitals").value.trim(),
+      medical_result: document.getElementById("fMedicalResult").value.trim(),
+      admin_report: document.getElementById("fAdminReport").value,
       is_draft: isDraft,
       created_by: currentUserId,
       created_by_name: currentName,
@@ -651,7 +660,18 @@
       const { data, error } = await db.from("accidents").insert(payload).select("id").single();
       if (error) { st.textContent = isNetworkError(error) ? "つながりません。紙に書いておいてください。" : "保存できませんでした。"; return; }
       await uploadFiles(data.id);
-      if (!isDraft) await db.from("accident_confirmations").insert({ accident_id: data.id, user_id: currentUserId, user_name: currentName });
+      if (!isDraft) {
+        await db.from("accident_confirmations").insert({ accident_id: data.id, user_id: currentUserId, user_name: currentName });
+        try {
+          await db.from("handovers").insert({
+            author: currentName,
+            target: payload.resident_name || "全館共通",
+            content: "【事故・ヒヤリ報告】" + (payload.severity || "") + "／" + (payload.resident_name || "")
+              + (payload.situation ? "：" + payload.situation : "") + "（詳細は事故報告ページ）",
+            created_by: currentUserId
+          });
+        } catch (e) {}
+      }
       await logAction(data.id, isDraft ? "下書き保存" : "報告作成", payload.resident_name + "／" + payload.severity);
       st.textContent = isDraft ? "下書きを保存しました。" : "報告しました。";
     }
@@ -889,11 +909,16 @@
       + '<div class="summary-box"><b>ご家族の反応</b><div>' + escapeHtml(a.family_reaction || "—") + "</div></div>"
       + "<h3>対策・振り返り</h3>"
       + '<div class="summary-box"><b>発生原因の分析</b><div>' + escapeHtml(a.cause || "（未記入）") + "</div></div>"
-      + '<div class="summary-box"><b>再発防止策</b><div>' + escapeHtml(a.prevention || "（未記入）") + "</div></div>"
+      + '<div class="summary-box"><b>再発防止策</b><div>' + escapeHtml(a.prevention || "（未記入）") + "</div>"
+      + '<div class="subtitle">担当：' + escapeHtml(a.prevention_owner || "未定") + " ／ 期限：" + escapeHtml(a.prevention_due || "未定")
+      + " ／ 実施：" + (a.prevention_done ? "済み" : "未実施") + "</div></div>"
+      + '<div class="summary-box"><b>発見・受診・行政報告</b><div>発見者：' + escapeHtml(a.discoverer || "—")
+      + "<br>バイタル：" + escapeHtml(a.vitals || "—") + "<br>受診結果：" + escapeHtml(a.medical_result || "—")
+      + "<br>行政への報告：" + escapeHtml(a.admin_report || "未選択") + "</div></div>"
       + detailRow("要因（チェック）", a.cause_tags)
       + detailRow("対応（チェック）", a.response_tags)
       + detailRow("カンファレンス", a.conference)
-      + (isMine(a) ? '<div class="no-print"><div>原因の定型文</div><div id="tplCause" class="chip-row"></div><div>防止策の定型文</div><div id="tplPrevention" class="chip-row"></div><div>要因（複数選択可）</div><div id="dCauseTags" class="chip-row"></div><div>対応（複数選択可）</div><div id="dResponseTags" class="chip-row"></div><label>発生原因の分析 <textarea id="dCause" rows="3">' + escapeHtml(a.cause || "") + '</textarea></label><label>再発防止策 <textarea id="dPrevention" rows="3">' + escapeHtml(a.prevention || "") + '</textarea></label><label>カンファレンスの必要性 <select id="dConference"><option value="">未選択</option><option value="必要">必要</option><option value="不要">不要</option></select></label><label>家族への説明方法 <select id="dFamilyMethod"><option value="">未選択</option><option value="面会">面会</option><option value="電話">電話</option></select></label><button type="button" id="saveCauseBtn">対策・振り返りを保存する</button></div>' : "")
+      + (isMine(a) ? '<div class="no-print"><div>原因の定型文</div><div id="tplCause" class="chip-row"></div><div>防止策の定型文</div><div id="tplPrevention" class="chip-row"></div><div>要因（複数選択可）</div><div id="dCauseTags" class="chip-row"></div><div>対応（複数選択可）</div><div id="dResponseTags" class="chip-row"></div><label>発生原因の分析 <textarea id="dCause" rows="3">' + escapeHtml(a.cause || "") + '</textarea></label><label>再発防止策 <textarea id="dPrevention" rows="3">' + escapeHtml(a.prevention || "") + '</textarea></label><label>防止策の担当者 <input type="text" id="dPreventionOwner" value="' + escapeHtml(a.prevention_owner || "") + '"></label><label>防止策の期限 <input type="date" id="dPreventionDue" value="' + escapeHtml(a.prevention_due || "") + '"></label><label class="feat-label"><input type="checkbox" id="dPreventionDone"' + (a.prevention_done ? " checked" : "") + '> 防止策を実施済み</label><label>カンファレンスの必要性 <select id="dConference"><option value="">未選択</option><option value="必要">必要</option><option value="不要">不要</option></select></label><label>家族への説明方法 <select id="dFamilyMethod"><option value="">未選択</option><option value="面会">面会</option><option value="電話">電話</option></select></label><button type="button" id="saveCauseBtn">対策・振り返りを保存する</button></div>' : "")
       + "<h3>閲覧確認（既読）</h3>"
       + '<p class="subtitle">確認済み ' + confs.length + " / " + roster.length + "名</p>"
       + (!a.is_draft && !mine ? '<button type="button" id="confirmBtn" class="no-print">確認しました（既読）</button>' : "")
@@ -924,7 +949,7 @@
       document.getElementById("dConference").value = a.conference || "";
       document.getElementById("dFamilyMethod").value = a.family_method || "";
       saveCauseBtn.addEventListener("click", async function () {
-      await db.from("accidents").update({ cause: document.getElementById("dCause").value.trim(), prevention: document.getElementById("dPrevention").value.trim(), cause_tags: Array.from(causeTagSet).join("、"), response_tags: Array.from(responseTagSet).join("、"), conference: document.getElementById("dConference").value, family_method: document.getElementById("dFamilyMethod").value, updated_at: new Date().toISOString() }).eq("id", a.id);
+      await db.from("accidents").update({ cause: document.getElementById("dCause").value.trim(), prevention: document.getElementById("dPrevention").value.trim(), cause_tags: Array.from(causeTagSet).join("、"), response_tags: Array.from(responseTagSet).join("、"), conference: document.getElementById("dConference").value, family_method: document.getElementById("dFamilyMethod").value, prevention_owner: document.getElementById("dPreventionOwner").value.trim(), prevention_due: document.getElementById("dPreventionDue").value || null, prevention_done: document.getElementById("dPreventionDone").checked, updated_at: new Date().toISOString() }).eq("id", a.id);
       await logAction(a.id, "対策記入", a.resident_name + "／" + a.severity);
       loadAll();
       });
