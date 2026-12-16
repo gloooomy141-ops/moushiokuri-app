@@ -180,7 +180,7 @@
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
-  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div></div>
+  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div><div>振替・中止 <select id="bathSkipSelect"></select> <input type="text" id="bathSkipReason" placeholder="理由（例：体調不良で明日へ）"> <button type="button" class="small-btn" id="bathSkipBtn">今日は入らない</button></div></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <p id="todayInfo" style="background:#e8f5e9;border:1px solid #2e7d32;border-radius:8px;padding:8px"></p>
   <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
@@ -437,12 +437,18 @@
     return (d.getDay() + 6) % 7; // 月=0
   }
   let bathExtras = [];
+  let bathSkips = {};
   function renderBathAssign() {
     const sel = document.getElementById("bathResident");
     if (!sel) return;
     const w = weekdayOf(currentDate());
     const keepValue = sel.value;
-    const todayBathers = residents.filter(function (r) { return bathCells[r.id + "|" + w] || bathExtras.indexOf(r.id) >= 0; });
+    const scheduled = residents.filter(function (r) { return bathCells[r.id + "|" + w] || bathExtras.indexOf(r.id) >= 0; });
+    const todayBathers = scheduled.filter(function (r) { return !bathSkips[r.id]; });
+    const skipSel = document.getElementById("bathSkipSelect");
+    if (skipSel) skipSel.innerHTML = scheduled.map(function (r) {
+      return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name + (bathSkips[r.id] ? "（中止中：" + bathSkips[r.id] + "）" : "")) + "</option>";
+    }).join("");
     const others = residents.filter(function (r) { return !bathCells[r.id + "|" + w] && bathExtras.indexOf(r.id) < 0; });
     const extraSel = document.getElementById("bathExtraSelect");
     if (extraSel) extraSel.innerHTML = others.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("");
@@ -466,6 +472,10 @@
         return '<button type="button" class="bath-chip' + (done ? " done" : "") + (sel.value === String(r.id) ? " active" : "") + '" data-bathres="' + r.id + '">'
           + (done ? "✓ " : "") + escapeHtml(r.room + " " + r.name + "（" + (bathCells[r.id + "|" + w] || "臨時") + (r.two_person ? "・2人介助 " + Math.min(got, 2) + "/2" : "") + "）") + "</button>";
       }).join("") : '<span class="subtitle">今日の入浴者は登録されていません（入居者入浴タブで登録）</span>';
+      const skipped = scheduled.filter(function (r) { return bathSkips[r.id]; });
+      if (skipped.length) chips.innerHTML += skipped.map(function (r) {
+        return '<span class="subtitle">中止：' + escapeHtml(r.room + " " + r.name + "（" + bathSkips[r.id] + "）") + "</span>";
+      }).join(" ");
       const selRes = residents.find(function (r) { return String(r.id) === sel.value; });
       const selLabel = document.getElementById("bathSelected");
       if (selLabel) selLabel.textContent = selRes ? "選択中：" + selRes.room + " " + selRes.name + "（職員の行を塗ってください）" : "入居者を選んでください";
@@ -486,6 +496,18 @@
     await db.from("app_settings").upsert({ key: "bath_extra_" + currentDate(), value: JSON.stringify(bathExtras), updated_at: new Date().toISOString() });
     renderBathAssign();
     renderTodayInfo(currentDate());
+  });
+
+  document.getElementById("bathSkipBtn").addEventListener("click", async function () {
+    const sel = document.getElementById("bathSkipSelect");
+    if (!sel || !sel.value) return;
+    const rid = sel.value;
+    if (bathSkips[rid]) delete bathSkips[rid];
+    else bathSkips[rid] = document.getElementById("bathSkipReason").value.trim() || "理由未記入";
+    await db.from("app_settings").upsert({ key: "bath_skip_" + currentDate(), value: JSON.stringify(bathSkips), updated_at: new Date().toISOString() });
+    renderBathAssign();
+    renderTodayInfo(currentDate());
+    renderGrid();
   });
   function activeRows() {
     if (currentTab === "bath") {
@@ -583,7 +605,7 @@
         if (!staffOf[cellResidents[k]]) staffOf[cellResidents[k]] = {};
         staffOf[cellResidents[k]][k.split("|")[0]] = true;
       });
-      const missing = residents.filter(function (r) { return bathCells[r.id + "|" + wday]; }).filter(function (r) {
+      const missing = residents.filter(function (r) { return (bathCells[r.id + "|" + wday] || bathExtras.indexOf(r.id) >= 0) && !bathSkips[r.id]; }).filter(function (r) {
         const need = r.two_person ? 2 : 1;
         const got = staffOf[r.name] ? Object.keys(staffOf[r.name]).length : 0;
         return got < need;
@@ -746,7 +768,7 @@
     const d = new Date(date + "T00:00:00");
     const wd = (d.getDay() + 6) % 7;
     const wdName = ["月", "火", "水", "木", "金", "土", "日"][wd];
-    const bathers = residents.filter(function (r) { return bathCells[r.id + "|" + wd] || bathExtras.indexOf(r.id) >= 0; })
+    const bathers = residents.filter(function (r) { return (bathCells[r.id + "|" + wd] || bathExtras.indexOf(r.id) >= 0) && !bathSkips[r.id]; })
       .map(function (r) { return (r.room ? r.room + " " : "") + r.name + "（" + (bathCells[r.id + "|" + wd] || "臨時") + "）"; });
     let cleaningText = "";
     try {
@@ -802,7 +824,9 @@
     try {
       const { data: extraRow } = await db.from("app_settings").select("value").eq("key", "bath_extra_" + date).maybeSingle();
       bathExtras = extraRow && extraRow.value ? JSON.parse(extraRow.value) : [];
-    } catch (e) { bathExtras = []; }
+      const { data: skipRow } = await db.from("app_settings").select("value").eq("key", "bath_skip_" + date).maybeSingle();
+      bathSkips = skipRow && skipRow.value ? JSON.parse(skipRow.value) : {};
+    } catch (e) { bathExtras = []; bathSkips = {}; }
     renderPalette();
     renderBathAssign();
     renderTodayInfo(date);
