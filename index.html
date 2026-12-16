@@ -493,10 +493,11 @@
       const when = row.created_at ? new Date(row.created_at).toLocaleString("ja-JP") : "";
       const cat = categoryName(row.category_id);
       const myUnconf = !(confMapCache[row.id] || []).some(function (c) { return c.user_id === currentUserId; });
-      return '<div class="card' + (row.is_pinned ? ' pinned' : '') + (myUnconf ? ' unconf-card' : '') + '"><div data-content="' + row.id + '">' + (row.is_pinned ? '📌 ' : '') + escapeHtml(row.content || "") + '</div>'
+      return '<div class="card' + (row.is_pinned ? ' pinned' : '') + (myUnconf ? ' unconf-card' : '') + '">'
+        + '<div class="meta" style="text-align:right">投稿：' + escapeHtml(row.author || "不明") + ' ' + when + '</div>'
+        + '<div data-content="' + row.id + '">' + (row.is_pinned ? '📌 ' : '') + escapeHtml(row.content || "") + '</div>'
         + photoSection(row) + linkSection(row)
-        + '<div class="meta">' + escapeHtml(row.author || "") + ' ／ '
-        + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + ' ／ ' + when + '</div>'
+        + '<div class="meta">' + escapeHtml(row.target || "") + (cat ? ' ／ ' + escapeHtml(cat) : '') + '</div>'
         + appendSection(row)
         + checkSection(row, confMapCache[row.id] || [])
         + likeSection(row)

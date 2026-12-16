@@ -190,6 +190,8 @@
 <div class="chip-row" id="filterChips"></div>
 <label>キーワード検索 <input type="text" id="searchInput" placeholder="名前・部屋番号で検索"></label>
 <div id="residentList"><p>読み込み中…</p></div>
+<h3>清掃・シーツ交換 週間一覧表</h3>
+<div id="cleaningTable">読み込み中…</div>
 <div id="detailView" style="display:none"></div>
 <nav class="app-nav">
   <a href="index.html">申し送り</a>
@@ -558,6 +560,7 @@
       + field("薬アレルギー", "fMedAllergy", r.med_allergy)
       + field("お薬メモ（服薬方法・粉砕可否・配薬注意・確認日）", "fMedNote", r.med_note)
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
+      + '<label>薬情の写真 <input type="file" id="fMedPhoto" accept="image/*"></label><div id="medPhotoBox"></div>'
       + "</div>"
       + '<div data-dpanel="meal" style="display:none">'
       + sectionHtml(r, ["食事・水分"])
@@ -576,6 +579,13 @@
       });
     });
     loadResidentHandovers(r);
+    if (r.med_photo_path) {
+      db.storage.from("photos").createSignedUrl(r.med_photo_path, 3600).then(function (res) {
+        if (res.data && res.data.signedUrl) {
+          document.getElementById("medPhotoBox").innerHTML = '<a href="' + res.data.signedUrl + '" target="_blank" rel="noopener"><img src="' + res.data.signedUrl + '" style="max-width:100%;border-radius:8px" alt="薬情"></a>';
+        }
+      });
+    }
     loadResidentSales(r);
     loadResidentAccidents(r);
     el.scrollIntoView({ behavior: "smooth" });
@@ -598,7 +608,16 @@
         med_note: document.getElementById("fMedNote").value.trim(),
         bath_days: document.getElementById("fBathDays").value.trim()
       };
+      const photoFile = document.getElementById("fMedPhoto").files[0];
+      if (photoFile) {
+        const path = "med/" + r.id + "-" + Date.now() + ".jpg";
+        const up = await db.storage.from("photos").upload(path, photoFile, { contentType: photoFile.type || "image/jpeg" });
+        if (!up.error) patch.med_photo_path = path;
+      }
       const { error } = await db.from("residents").update(patch).eq("id", r.id);
+      if (!error) {
+        try { await db.from("audit_logs").insert({ user_id: currentUserId, user_name: currentName, action: "入居者情報編集", detail: (r.room ? r.room + " " : "") + r.name }); } catch (e) {}
+      }
       const st = document.getElementById("detailStatus");
       if (error) { st.textContent = "エラー: " + error.message; return; }
       Object.assign(r, patch);
@@ -651,12 +670,48 @@
         + "<div>" + escapeHtml(h.content || "") + "</div></div>";
     }).join("") : "<p>申し送りはまだありません。</p>";
   }
+
+  const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
+  let cleaningSchedule = {};
+  async function loadCleaning() {
+    const el = document.getElementById("cleaningTable");
+    if (!el) return;
+    const { data } = await db.from("app_settings").select("value").eq("key", "cleaning_schedule").maybeSingle();
+    try { cleaningSchedule = data && data.value ? JSON.parse(data.value) : {}; } catch (e) { cleaningSchedule = {}; }
+    const floors = [];
+    residents.forEach(function (x) { const f = floorOf(x.room); if (floors.indexOf(f) < 0) floors.push(f); });
+    floors.sort();
+    let html = '<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%"><tr><th>フロア</th>'
+      + WEEKDAYS.map(function (w) { return "<th>" + w + "</th>"; }).join("") + "</tr>";
+    floors.forEach(function (f) {
+      html += "<tr><th>" + f + "</th>" + WEEKDAYS.map(function (w, i) {
+        const v = (cleaningSchedule[f] || {})[i] || "";
+        return '<td><select data-clean-floor="' + f + '" data-clean-day="' + i + '">'
+          + ["", "清掃", "シーツ", "清掃・シーツ"].map(function (o) {
+              return '<option value="' + o + '"' + (o === v ? " selected" : "") + ">" + (o || "－") + "</option>";
+            }).join("") + "</select></td>";
+      }).join("") + "</tr>";
+    });
+    html += '</table><button type="button" id="saveCleaningBtn">清掃・シーツ設定を保存する</button><p id="cleaningStatus"></p>';
+    el.innerHTML = html;
+    document.getElementById("saveCleaningBtn").addEventListener("click", async function () {
+      const sched = {};
+      el.querySelectorAll("[data-clean-floor]").forEach(function (sel) {
+        if (!sel.value) return;
+        if (!sched[sel.dataset.cleanFloor]) sched[sel.dataset.cleanFloor] = {};
+        sched[sel.dataset.cleanFloor][sel.dataset.cleanDay] = sel.value;
+      });
+      const { error } = await db.from("app_settings").upsert({ key: "cleaning_schedule", value: JSON.stringify(sched), updated_at: new Date().toISOString() });
+      document.getElementById("cleaningStatus").textContent = error ? "エラー: " + error.message : "保存しました。";
+    });
+  }
   async function loadAll() {
     const { data, error } = await db.from("residents").select("*").eq("active", true);
     if (error) { document.getElementById("residentList").textContent = "エラー: " + error.message; return; }
     residents = (data || []).sort(function (a, b) { return String(a.room).localeCompare(String(b.room), "ja", { numeric: true }); });
     renderChips();
     renderList();
+    loadCleaning();
   }
   document.getElementById("searchInput").addEventListener("input", renderList);
   (async function () {

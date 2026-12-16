@@ -478,6 +478,9 @@
 <h3>データの書き出し</h3>
 <p class="subtitle">主要テーブルの中身を1つのCSVファイルにまとめて保存します（万一の備え）。</p>
 <button type="button" id="exportAllBtn">全データをCSVで書き出す</button>
+<button type="button" id="exportExcelBtn">全データをExcelで書き出す</button>
+<h3>操作履歴</h3>
+<div id="auditLogList">読み込み中…</div>
 <p id="exportStatus"></p>
 <p id="facilityStatus"></p>
 </div>
@@ -2477,6 +2480,45 @@
     URL.revokeObjectURL(a.href);
     st.textContent = "書き出しました。";
   });
+  document.getElementById("exportExcelBtn").addEventListener("click", async function () {
+    const st = document.getElementById("exportStatus");
+    st.textContent = "書き出し中…";
+    const tables = ["residents", "handovers", "confirmations", "minutes", "accidents", "meal_records", "meal_stops", "sales", "supplies", "shop_orders", "shift_requests", "training_completions", "manuals"];
+    let out = '<html><head><meta charset="utf-8"></head><body>';
+    for (const t of tables) {
+      const { data, error } = await db.from(t).select("*").limit(5000);
+      out += "<h2>" + t + "</h2>";
+      if (error) { out += "<p>エラー: " + error.message + "</p>"; continue; }
+      const rows = data || [];
+      if (!rows.length) { out += "<p>（データなし）</p>"; continue; }
+      const cols = Object.keys(rows[0]);
+      out += "<table border=1><tr>" + cols.map(function (c) { return "<th>" + escapeHtml(c) + "</th>"; }).join("") + "</tr>";
+      rows.forEach(function (r) {
+        out += "<tr>" + cols.map(function (c) { return "<td>" + escapeHtml(r[c] === null || r[c] === undefined ? "" : String(r[c])) + "</td>"; }).join("") + "</tr>";
+      });
+      out += "</table>";
+    }
+    out += "</body></html>";
+    const blob = new Blob(["\ufeff" + out], { type: "application/vnd.ms-excel" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "moushiokuri-export-" + new Date().toISOString().slice(0, 10) + ".xls";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    st.textContent = "書き出しました。";
+  });
+  async function loadAuditLogs() {
+    const el = document.getElementById("auditLogList");
+    if (!el) return;
+    const { data, error } = await db.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(50);
+    if (error) { el.textContent = "エラー: " + error.message; return; }
+    el.innerHTML = data && data.length ? data.map(function (x) {
+      return '<div class="master-row"><span class="master-name">' + escapeHtml(new Date(x.created_at).toLocaleString("ja-JP"))
+        + " ／ " + escapeHtml(x.user_name || "") + " ／ " + escapeHtml(x.action || "") + " ／ " + escapeHtml(x.detail || "") + "</span></div>";
+    }).join("") : "<p>操作履歴はまだありません。</p>";
+  }
+  loadAuditLogs();
+
 </script>
 </body>
 </html>
