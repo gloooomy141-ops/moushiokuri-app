@@ -503,7 +503,19 @@
     if (!sel || !sel.value) return;
     const rid = sel.value;
     if (bathSkips[rid]) delete bathSkips[rid];
-    else bathSkips[rid] = document.getElementById("bathSkipReason").value.trim() || "理由未記入";
+    else {
+      const reason = document.getElementById("bathSkipReason").value.trim() || "理由未記入";
+      bathSkips[rid] = reason;
+      if (/明日|翌日|振替/.test(reason)) {
+        const d = new Date(currentDate() + "T00:00:00");
+        d.setDate(d.getDate() + 1);
+        const nextDate = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        const { data: nextRow } = await db.from("app_settings").select("value").eq("key", "bath_extra_" + nextDate).maybeSingle();
+        const nextExtras = nextRow && nextRow.value ? JSON.parse(nextRow.value) : [];
+        if (nextExtras.indexOf(Number(rid)) < 0) nextExtras.push(Number(rid));
+        await db.from("app_settings").upsert({ key: "bath_extra_" + nextDate, value: JSON.stringify(nextExtras), updated_at: new Date().toISOString() });
+      }
+    }
     await db.from("app_settings").upsert({ key: "bath_skip_" + currentDate(), value: JSON.stringify(bathSkips), updated_at: new Date().toISOString() });
     renderBathAssign();
     renderTodayInfo(currentDate());
