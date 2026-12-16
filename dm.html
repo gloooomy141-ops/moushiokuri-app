@@ -99,6 +99,12 @@
   .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
   .filter-row label { flex: 1 1 140px; margin: 0; }
   .filter-row label.wide { flex: 2 1 200px; }
+  .conv-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; border: 1px solid #cccccc; border-radius: 10px; padding: 10px 12px; margin: 6px 0; background: #ffffff; cursor: pointer; }
+  .conv-main { min-width: 0; }
+  .conv-name { font-weight: bold; }
+  .conv-preview { color: #666666; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70vw; }
+  .conv-time { color: #888888; font-size: 12px; flex: none; }
+  body.dark .conv-row { background: #242424; border-color: #444444; color: #eeeeee; }
 </style>
 </head>
 <body>
@@ -125,6 +131,7 @@
 <button type="button" id="tabTasks">📋 タスク<span class="badge" id="tasksTabBadge" style="display:none"></span></button>
 </div>
 <div id="chipRow" class="chip-row"></div>
+<div id="convList"></div>
 <div id="emptyBox" class="empty-box">
   <div class="empty-icon">💬</div>
   <div class="empty-title">相手を選んでください</div>
@@ -352,6 +359,7 @@
     document.getElementById("tabDm").classList.toggle("active", mode === "dm");
     document.getElementById("tabThanks").classList.toggle("active", mode === "thanks");
     document.getElementById("chipRow").style.display = mode === "dm" ? "flex" : "none";
+    document.getElementById("convList").style.display = mode === "dm" ? "block" : "none";
     document.getElementById("thanksSection").style.display = mode === "thanks" ? "block" : "none";
     document.getElementById("tasksSection").style.display = mode === "tasks" ? "block" : "none";
     document.getElementById("tabTasks").classList.toggle("active", mode === "tasks");
@@ -499,6 +507,59 @@
     loadMessages();
   });
 
+
+  function fmtConvTime(iso) {
+    const d = new Date(iso);
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    return sameDay
+      ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+      : (d.getMonth() + 1) + "/" + d.getDate();
+  }
+  async function renderConvList(unreadMap, surnameCount) {
+    const el = document.getElementById("convList");
+    if (!el) return;
+    const { data: msgs } = await db.from("dm_messages").select("*")
+      .or("sender_id.eq." + currentUserId + ",recipient_id.eq." + currentUserId)
+      .order("created_at", { ascending: false }).limit(300);
+    const lastByPartner = {};
+    (msgs || []).forEach(function (m) {
+      const pid = m.sender_id === currentUserId ? m.recipient_id : m.sender_id;
+      if (!lastByPartner[pid]) lastByPartner[pid] = m;
+    });
+    const { data: gMsgs } = await db.from("group_messages").select("*")
+      .order("created_at", { ascending: false }).limit(1);
+    const gLast = gMsgs && gMsgs.length ? gMsgs[0] : null;
+    const rows = partners.map(function (p) {
+      const last = lastByPartner[p.id] || null;
+      return { p: p, last: last, time: last ? last.created_at : "" };
+    }).sort(function (a, b) { return String(b.time).localeCompare(String(a.time)); });
+    let html = "";
+    if (gLast) {
+      html += '<button type="button" class="conv-row" data-conv-group="1"><span class="conv-main">'
+        + '<span class="conv-name">👥 全体連絡ルーム</span>'
+        + '<div class="conv-preview">' + escapeHtml((gLast.sender_name || "") + "：" + String(gLast.content || "").split("\n")[0]) + "</div></span>"
+        + '<span class="conv-time">' + fmtConvTime(gLast.created_at) + "</span></button>";
+    }
+    html += rows.map(function (row) {
+      const p = row.p;
+      const display = (p.surname && surnameCount[p.surname] === 1) ? p.surname : p.name;
+      const badge = unreadMap[p.id] ? '<span class="chip-badge">' + unreadMap[p.id] + "</span>" : "";
+      const preview = row.last
+        ? (row.last.sender_id === currentUserId ? "自分：" : "") + String(row.last.content || "").split("\n")[0]
+        : "まだやり取りはありません";
+      return '<button type="button" class="conv-row" data-conv="' + p.id + '" data-name="' + escapeHtml(p.name) + '"><span class="conv-main">'
+        + '<span class="conv-name">' + escapeHtml(display) + badge + "</span>"
+        + '<div class="conv-preview">' + escapeHtml(preview) + "</div></span>"
+        + '<span class="conv-time">' + (row.last ? fmtConvTime(row.last.created_at) : "") + "</span></button>";
+    }).join("");
+    el.innerHTML = html;
+    el.querySelectorAll("[data-conv]").forEach(function (b) {
+      b.addEventListener("click", function () { openChat(b.dataset.conv, b.dataset.name); });
+    });
+    const gBtn = el.querySelector("[data-conv-group]");
+    if (gBtn) gBtn.addEventListener("click", function () { setMode("group"); });
+  }
   async function loadPartners() {
     const { data: profs, error } = await db.from("profiles").select("id, name, surname, role");
     if (error) { if (isNetworkError(error)) showOffline(true); return; }
@@ -529,6 +590,7 @@
     row.querySelectorAll("[data-partner]").forEach(function (el) {
       el.addEventListener("click", function () { openChat(el.dataset.partner, el.dataset.name); });
     });
+    await renderConvList(unreadMap, surnameCount);
     const gUnread = await groupUnreadCount();
     const gBadge = document.getElementById("groupBadge");
     if (gUnread > 0) { gBadge.textContent = gUnread; gBadge.style.display = "inline-block"; }
