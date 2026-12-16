@@ -198,6 +198,7 @@
   <button type="button" id="tabList" class="active">入居者一覧</button>
   <button type="button" id="tabCleaning">清掃・シーツ週間表</button>
   <button type="button" id="tabBath">入浴週間表</button>
+  <button type="button" id="tabDeparted">退去者</button>
 </div>
 <div id="listSection">
 <div class="chip-row" id="floorChips"></div>
@@ -212,6 +213,10 @@
 <div id="bathSection" style="display:none">
 <h3>入浴 週間一覧表</h3>
 <div id="bathTable">読み込み中…</div>
+</div>
+<div id="departedSection" style="display:none">
+<h3>退去者</h3>
+<div id="departedList">読み込み中…</div>
 </div>
 <div id="detailView" style="display:none"></div>
 <nav class="app-nav">
@@ -583,6 +588,10 @@
       + '<div>入浴曜日 <span id="bathDayBtns"></span></div>'
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
       + '<label>薬情の写真 <input type="file" id="fMedPhoto" accept="image/*"></label><div id="medPhotoBox"></div>'
+      + '<h4>在籍・退去</h4>'
+      + '<label>状態 <select id="fActive"><option value="1"' + (r.active !== false ? " selected" : "") + '>在籍</option><option value="0"' + (r.active === false ? " selected" : "") + '>退去</option></select></label>'
+      + '<label>退去日 <input type="date" id="fDepartedDate" value="' + escapeHtml(r.departed_date || "") + '"></label>'
+      + field("退去メモ（逝去・転居先など）", "fDepartedMemo", r.departed_memo)
       + "</div>"
       + '<div data-dpanel="meal" style="display:none">'
       + sectionHtml(r, ["食事・水分"])
@@ -629,7 +638,10 @@
         position_change: document.getElementById("fPosition").value.trim(),
         med_allergy: document.getElementById("fMedAllergy").value.trim(),
         med_note: document.getElementById("fMedNote").value.trim(),
-        bath_days: document.getElementById("fBathDays").value.trim()
+        bath_days: document.getElementById("fBathDays").value.trim(),
+        active: document.getElementById("fActive").value === "1",
+        departed_date: document.getElementById("fDepartedDate").value || null,
+        departed_memo: document.getElementById("fDepartedMemo").value.trim()
       };
       const photoFile = document.getElementById("fMedPhoto").files[0];
       if (photoFile) {
@@ -699,6 +711,8 @@
     document.getElementById("tabList").classList.toggle("active", which === "list");
     document.getElementById("tabCleaning").classList.toggle("active", which === "cleaning");
     document.getElementById("tabBath").classList.toggle("active", which === "bath");
+    document.getElementById("tabDeparted").classList.toggle("active", which === "departed");
+    document.getElementById("departedSection").style.display = which === "departed" ? "block" : "none";
     document.getElementById("listSection").style.display = which === "list" ? "block" : "none";
     document.getElementById("cleaningSection").style.display = which === "cleaning" ? "block" : "none";
     document.getElementById("bathSection").style.display = which === "bath" ? "block" : "none";
@@ -706,8 +720,10 @@
   document.getElementById("tabList").addEventListener("click", function () { setPageTab("list"); });
   document.getElementById("tabCleaning").addEventListener("click", function () { setPageTab("cleaning"); });
   document.getElementById("tabBath").addEventListener("click", function () { setPageTab("bath"); });
+  document.getElementById("tabDeparted").addEventListener("click", function () { setPageTab("departed"); });
   const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
   let cleaningSchedule = {};
+  let departedResidents = [];
   async function loadCleaning() {
     const el = document.getElementById("cleaningTable");
     if (!el) return;
@@ -824,14 +840,32 @@
       });
     });
   }
+
+  function renderDeparted() {
+    const el = document.getElementById("departedList");
+    if (!el) return;
+    el.innerHTML = departedResidents.length ? departedResidents.map(function (r) {
+      return '<div class="meal-row"><div class="meal-head"><span class="meal-name">' + escapeHtml(r.name)
+        + (r.room ? '<span class="room-badge">' + escapeHtml(r.room) + "</span>" : "") + "</span>"
+        + '<button type="button" data-detail="' + r.id + '">詳細</button></div>'
+        + '<div class="subtitle">退去日：' + escapeHtml(r.departed_date || "未記入")
+        + (r.departed_memo ? " ／ " + escapeHtml(r.departed_memo) : "") + "</div></div>";
+    }).join("") : "<p>退去者はいません。</p>";
+    el.querySelectorAll("[data-detail]").forEach(function (b) {
+      b.addEventListener("click", function () { showDetail(Number(b.dataset.detail)); });
+    });
+  }
   async function loadAll() {
-    const { data, error } = await db.from("residents").select("*").eq("active", true);
+    const { data, error } = await db.from("residents").select("*");
     if (error) { document.getElementById("residentList").textContent = "エラー: " + error.message; return; }
-    residents = (data || []).sort(function (a, b) { return String(a.room).localeCompare(String(b.room), "ja", { numeric: true }); });
+    const all = (data || []).sort(function (a, b) { return String(a.room).localeCompare(String(b.room), "ja", { numeric: true }); });
+    residents = all.filter(function (r) { return r.active !== false; });
+    departedResidents = all.filter(function (r) { return r.active === false; });
     renderChips();
     renderList();
     loadCleaning();
     loadBathWeekly();
+    renderDeparted();
   }
   document.getElementById("searchInput").addEventListener("input", renderList);
   (async function () {
