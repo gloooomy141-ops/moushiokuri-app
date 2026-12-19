@@ -99,6 +99,8 @@
   .filter-row label { flex: 1 1 140px; margin: 0; }
   .filter-row label.wide { flex: 2 1 200px; }
   .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .chip { width:auto; flex:0 0 auto; min-height:34px; padding:4px 12px; border-radius:999px; }
+  .chip.active { background:#14532d; color:#fff; font-weight:bold; }
   .tpl-chip { min-height: 34px; padding: 4px 12px; border-radius: 999px; width: auto; flex: 0 0 auto; }
   #tplChips .small-btn { width: auto; flex: 0 0 auto; }
   @media print {
@@ -142,11 +144,9 @@
 <details class="settings-box" id="postBox">
   <summary>新しい申し送りを書く</summary>
   <p>書いた人：<strong id="authorName">…</strong>（ログインから自動で記録されます）</p>
-  <label>入居者
-    <select id="target">
-      <option>全館共通</option>
-    </select>
-  </label>
+  <div>対象（複数選べます）</div>
+  <div id="targetChips" class="chip-row"></div>
+  <p class="subtitle" id="targetSummary">対象：全館共通</p>
   <label>カテゴリー
     <select id="category">
       <option value="">指定なし</option>
@@ -831,13 +831,37 @@
     const residents = (resData || []).slice().sort(function (a, b) {
       return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0) || a.name.localeCompare(b.name, "ja");
     });
-    const targetSel = document.getElementById("target");
-    targetSel.innerHTML = ["全館共通"].concat(residents.map(function (r) {
+    window.__targetSel = new Set(["全館共通"]);
+    const floors = Array.from(new Set(residents.map(function (r) {
+      const m = String(r.room || "").match(/^(\d)/); return m ? m[1] + "階" : null;
+    }).filter(Boolean))).sort();
+    const targetNames = ["全館共通"].concat(floors).concat(residents.map(function (r) {
       return r.room ? r.room + " " + r.name : r.name;
-    })).map(function (name) {
-      return '<option>' + escapeHtml(name) + '</option>';
-    }).join("");
-    targetSel.value = "全館共通";
+    }));
+    const chipsEl = document.getElementById("targetChips");
+    function renderTargetChips() {
+      chipsEl.innerHTML = targetNames.map(function (name) {
+        return '<button type="button" class="chip' + (window.__targetSel.has(name) ? " active" : "")
+          + '" data-target="' + escapeHtml(name) + '">' + escapeHtml(name) + "</button>";
+      }).join("");
+      document.getElementById("targetSummary").textContent =
+        "対象：" + (Array.from(window.__targetSel).join("、") || "全館共通");
+      chipsEl.querySelectorAll("[data-target]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          const name = b.dataset.target;
+          if (name === "全館共通") { window.__targetSel = new Set(["全館共通"]); }
+          else {
+            window.__targetSel.delete("全館共通");
+            if (window.__targetSel.has(name)) window.__targetSel.delete(name);
+            else window.__targetSel.add(name);
+            if (!window.__targetSel.size) window.__targetSel.add("全館共通");
+          }
+          renderTargetChips();
+        });
+      });
+    }
+    window.__renderTargetChips = renderTargetChips;
+    renderTargetChips();
     const cats = data.filter(function (m) { return m.category === "category"; });
     const catSel = document.getElementById("category");
     catSel.innerHTML = '<option value="">指定なし</option>' + cats
@@ -876,7 +900,8 @@
   document.getElementById("onlyUnchecked").addEventListener("change", renderList);
   document.getElementById("form").addEventListener("submit", async function (e) {
     e.preventDefault();
-    const target = document.getElementById("target").value;
+    const target = (window.__targetSel && window.__targetSel.size)
+      ? Array.from(window.__targetSel).join("、") : "全館共通";
     const catVal = document.getElementById("category").value;
     const urlVal = document.getElementById("linkUrl").value.trim();
     const photoInput = document.getElementById("photo");
