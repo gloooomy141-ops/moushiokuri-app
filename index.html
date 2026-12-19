@@ -146,6 +146,11 @@
   <p>書いた人：<strong id="authorName">…</strong>（ログインから自動で記録されます）</p>
   <div>対象（複数選べます）</div>
   <div id="targetChips" class="chip-row"></div>
+  <details id="residentPicker">
+    <summary>入居者を選ぶ</summary>
+    <label>名前・部屋番号で絞る <input type="text" id="targetSearch" placeholder="例：201"></label>
+    <div id="residentChips" class="chip-row"></div>
+  </details>
   <p class="subtitle" id="targetSummary">対象：全館共通</p>
   <label>カテゴリー
     <select id="category">
@@ -835,18 +840,25 @@
     const floors = Array.from(new Set(residents.map(function (r) {
       const m = String(r.room || "").match(/^(\d)/); return m ? m[1] + "階" : null;
     }).filter(Boolean))).sort();
-    const targetNames = ["全館共通"].concat(floors).concat(residents.map(function (r) {
+    const residentNames = residents.map(function (r) {
       return r.room ? r.room + " " + r.name : r.name;
-    }));
+    });
     const chipsEl = document.getElementById("targetChips");
+    const resEl = document.getElementById("residentChips");
+    function chipHtml(name) {
+      return '<button type="button" class="chip' + (window.__targetSel.has(name) ? " active" : "")
+        + '" data-target="' + escapeHtml(name) + '">' + escapeHtml(name) + "</button>";
+    }
     function renderTargetChips() {
-      chipsEl.innerHTML = targetNames.map(function (name) {
-        return '<button type="button" class="chip' + (window.__targetSel.has(name) ? " active" : "")
-          + '" data-target="' + escapeHtml(name) + '">' + escapeHtml(name) + "</button>";
-      }).join("");
+      chipsEl.innerHTML = ["全館共通"].concat(floors).map(chipHtml).join("");
+      const q = document.getElementById("targetSearch").value.trim();
+      const shown = residentNames.filter(function (name) {
+        return window.__targetSel.has(name) || !q || name.indexOf(q) >= 0;
+      });
+      resEl.innerHTML = shown.map(chipHtml).join("");
       document.getElementById("targetSummary").textContent =
         "対象：" + (Array.from(window.__targetSel).join("、") || "全館共通");
-      chipsEl.querySelectorAll("[data-target]").forEach(function (b) {
+      document.querySelectorAll("#targetChips [data-target], #residentChips [data-target]").forEach(function (b) {
         b.addEventListener("click", function () {
           const name = b.dataset.target;
           if (name === "全館共通") { window.__targetSel = new Set(["全館共通"]); }
@@ -861,6 +873,7 @@
       });
     }
     window.__renderTargetChips = renderTargetChips;
+    document.getElementById("targetSearch").addEventListener("input", renderTargetChips);
     renderTargetChips();
     const cats = data.filter(function (m) { return m.category === "category"; });
     const catSel = document.getElementById("category");
