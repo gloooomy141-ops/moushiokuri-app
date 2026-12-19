@@ -39,6 +39,11 @@
   .amount-chip { border: 1px solid #cccccc; background: #ffffff; border-radius: 14px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
   .amount-chip.selected { background: #14532d; color: #ffffff; border-color: #14532d; font-weight: bold; }
   .status-label { font-weight: bold; }
+  .status-todo { display:inline-block; background:#b26a00; color:#fff; border-radius:10px; padding:1px 8px; font-size:12px; font-weight:bold; }
+  .status-done { display:inline-block; background:#14532d; color:#fff; border-radius:10px; padding:1px 8px; font-size:12px; font-weight:bold; }
+  .badge-red { background:#c62828; color:#fff; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:bold; }
+  .badge-gray { background:#6b7280; color:#fff; padding:2px 8px; border-radius:10px; font-size:12px; }
+
   .stop-box { border: 1px solid #cccccc; border-radius: 10px; padding: 12px; margin: 14px 0; }
   .stop-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eeeeee; padding: 8px 0; }
   .history-box { background: #f7f7f7; border-radius: 8px; padding: 8px 12px; margin-top: 8px; font-size: 13px; }
@@ -818,9 +823,9 @@
       const confs = confsOf(a.id).length;
       return '<div class="summary-box" data-open="' + a.id + '">'
         + severityBadge(a.severity) + " "
-        + (a.is_draft ? '<span class="badge-warn">下書き</span> ' : "")
+        + (a.is_draft ? '<span class="badge-gray">下書き</span> ' : "")
         + '<span class="' + (a.status === "完了" ? "status-done" : "status-todo") + '">' + escapeHtml(a.status) + "</span> "
-        + (!a.is_draft && !confirmedByMe(a.id) ? '<span class="badge-warn">未読</span> ' : "")
+        + (!a.is_draft && !confirmedByMe(a.id) ? '<span class="badge-red">未読</span> ' : "")
         + '<span class="mc-meta">' + fmtDateTime(a.occurred_at) + "</span>"
         + "<div><b>" + escapeHtml(a.resident_name || "（入居者未選択）") + " 様" + (a.place ? "・" + escapeHtml(a.place) : "") + "</b></div>"
         + '<div class="mc-meta">' + escapeHtml((a.situation || "").slice(0, 60)) + "</div>"
@@ -888,7 +893,7 @@
     el.innerHTML =
       "<h2>" + escapeHtml(a.resident_name || "（入居者未選択）") + " 様</h2>"
       + "<p>" + severityBadge(a.severity) + ' <span class="' + (a.status === "完了" ? "status-done" : "status-todo") + '">' + escapeHtml(a.status) + "</span>"
-      + (a.is_draft ? ' <span class="badge-warn">下書き</span>' : "")
+      + (a.is_draft ? ' <span class="badge-gray">下書き</span>' : "")
       + ' <span class="mc-meta">' + fmtDateTime(a.occurred_at) + " 発生</span></p>"
       + "<h3>報告の内容</h3>"
       + detailRow("報告者", a.created_by_name)
