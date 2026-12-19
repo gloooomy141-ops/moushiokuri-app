@@ -97,7 +97,7 @@
 </div>
 
 <div class="search-box">
-  <div>横断検索（申し送り・議事録・事故報告・マニュアル）</div>
+  <div>横断検索（申し送り・議事録・事故報告・マニュアル・入居者）</div>
   <div class="search-row">
     <input type="text" id="globalSearch" placeholder="言葉を入れて検索">
     <button type="button" id="globalSearchBtn">検索する</button>
@@ -416,7 +416,8 @@
       { table: "handovers", kind: "申し送り", href: "index.html", title: function (r) { return (r.target || "") + " " + (r.content || ""); } },
       { table: "minutes", kind: "議事録", href: "minutes.html", title: function (r) { return (r.committee_name || "") + " " + (r.title || ""); } },
       { table: "accidents", kind: "事故報告", href: "accident.html", title: function (r) { return (r.resident_name || "") + " " + (r.situation || ""); } },
-      { table: "manuals", kind: "マニュアル", href: "manuals.html", title: function (r) { return r.title || ""; } }
+      { table: "manuals", kind: "マニュアル", href: "manuals.html", title: function (r) { return r.title || ""; } },
+      { table: "residents", kind: "入居者", href: "residents.html", title: function (r) { return (r.room || "") + " " + (r.name || "") + (r.active === false ? "（退去者）" : ""); } }
     ];
     let html = "";
     for (const src of sources) {

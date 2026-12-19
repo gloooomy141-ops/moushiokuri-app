@@ -216,6 +216,7 @@
 </div>
 <div id="departedSection" style="display:none">
 <h3>退去者</h3>
+<label>キーワード検索 <input type="text" id="departedSearch" placeholder="名前・部屋番号・メモで検索"></label>
 <div id="departedList">読み込み中…</div>
 </div>
 <div id="detailView" style="display:none"></div>
@@ -844,13 +845,17 @@
   function renderDeparted() {
     const el = document.getElementById("departedList");
     if (!el) return;
-    el.innerHTML = departedResidents.length ? departedResidents.map(function (r) {
+    const dq = (document.getElementById("departedSearch") || {}).value || "";
+    const shown = departedResidents.filter(function (r) {
+      return !dq.trim() || (r.name + " " + (r.room || "") + " " + (r.departed_memo || "")).indexOf(dq.trim()) >= 0;
+    });
+    el.innerHTML = shown.length ? shown.map(function (r) {
       return '<div class="meal-row"><div class="meal-head"><span class="meal-name">' + escapeHtml(r.name)
         + (r.room ? '<span class="room-badge">' + escapeHtml(r.room) + "</span>" : "") + "</span>"
         + '<button type="button" data-detail="' + r.id + '">詳細</button></div>'
         + '<div class="subtitle">退去日：' + escapeHtml(r.departed_date || "未記入")
         + (r.departed_memo ? " ／ " + escapeHtml(r.departed_memo) : "") + "</div></div>";
-    }).join("") : "<p>退去者はいません。</p>";
+    }).join("") : "<p>該当する退去者はいません。</p>";
     el.querySelectorAll("[data-detail]").forEach(function (b) {
       b.addEventListener("click", function () { showDetail(Number(b.dataset.detail)); });
     });
@@ -868,6 +873,7 @@
     renderDeparted();
   }
   document.getElementById("searchInput").addEventListener("input", renderList);
+  document.getElementById("departedSearch").addEventListener("input", renderDeparted);
   (async function () {
     if (!(await requireLogin())) return;
     setupNav();
