@@ -592,7 +592,7 @@
       + sectionHtml(r, ["入浴"])
       + '<div>入浴曜日 <span id="bathDayBtns"></span></div>'
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
-      + '<label>同姓介助の希望 <select id="fGenderPref">'
+      + '<label>同性介助の希望 <select id="fGenderPref">'
       + ["どちらでも", "男性のみ", "女性のみ"].map(function (v) {
           return '<option value="' + v + '"' + ((r.gender_pref || "どちらでも") === v ? " selected" : "") + ">" + v + "</option>";
         }).join("") + "</select></label>"

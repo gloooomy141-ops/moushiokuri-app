@@ -484,7 +484,7 @@
           if (mismatches.indexOf(label) < 0) mismatches.push(label);
         }
       });
-      if (mismatches.length) chips.innerHTML += '<div class="subtitle" style="color:#c62828;font-weight:bold">⚠ 同姓介助の希望と違う配置：' + mismatches.map(escapeHtml).join("、") + "</div>";
+      if (mismatches.length) chips.innerHTML += '<div class="subtitle" style="color:#c62828;font-weight:bold">⚠ 同性介助の希望と違う配置：' + mismatches.map(escapeHtml).join("、") + "</div>";
       const skipped = scheduled.filter(function (r) { return bathSkips[r.id]; });
       if (skipped.length) chips.innerHTML += skipped.map(function (r) {
         return '<span class="subtitle">中止：' + escapeHtml(r.room + " " + r.name + "（" + bathSkips[r.id] + "）") + "</span>";
