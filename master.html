@@ -773,6 +773,7 @@
     document.getElementById("staffCondList").innerHTML = autoStaff.map(function (p) {
       const kinds = (p.shift_kinds || "").split(",").filter(Boolean);
       return '<div class="master-row" style="flex-wrap:wrap"><span class="master-name">' + escapeHtml(p.name) + "</span>"
+        + '<select data-cond-gender="' + p.id + '"><option value="">性別未設定</option><option value="男"' + (p.gender === "男" ? " selected" : "") + '>男</option><option value="女"' + (p.gender === "女" ? " selected" : "") + '>女</option></select>'
         + '<select data-cond-job="' + p.id + '">' + JOB_TYPES.map(function (j) { return '<option value="' + j + '"' + (p.job_type === j ? " selected" : "") + ">" + j + "</option>"; }).join("") + "</select>"
         + SHIFT_KINDS.map(function (k) { return '<label style="display:inline"><input type="checkbox" data-cond-kind="' + p.id + '" value="' + k + '"' + (!kinds.length || kinds.indexOf(k) >= 0 ? " checked" : "") + ">" + k.charAt(0) + "</label>"; }).join("")
         + '<label style="display:inline">連勤<input type="number" data-cond-streak="' + p.id + '" value="' + (p.max_streak || 5) + '" min="1" max="14" style="width:3.5em"></label>'
@@ -786,7 +787,8 @@
         const kinds = Array.from(document.querySelectorAll('[data-cond-kind="' + id + '"]:checked')).map(function (c) { return c.value; });
         const streak = Number(document.querySelector('[data-cond-streak="' + id + '"]').value) || 5;
         const nights = Number(document.querySelector('[data-cond-nights="' + id + '"]').value) || 0;
-        const { error } = await db.from("profiles").update({ job_type: job, shift_kinds: kinds.length === SHIFT_KINDS.length ? "" : kinds.join(","), max_streak: streak, max_nights: nights }).eq("id", id);
+        const gender = document.querySelector('[data-cond-gender="' + id + '"]').value;
+        const { error } = await db.from("profiles").update({ gender: gender, job_type: job, shift_kinds: kinds.length === SHIFT_KINDS.length ? "" : kinds.join(","), max_streak: streak, max_nights: nights }).eq("id", id);
         document.getElementById("autoStatus").textContent = error ? "保存エラー：" + error.message : "条件を保存しました。";
         if (!error) loadAutoSettings();
       });

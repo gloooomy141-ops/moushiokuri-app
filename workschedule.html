@@ -472,6 +472,19 @@
         return '<button type="button" class="bath-chip' + (done ? " done" : "") + (sel.value === String(r.id) ? " active" : "") + '" data-bathres="' + r.id + '">'
           + (done ? "✓ " : "") + escapeHtml(r.room + " " + r.name + "（" + (bathCells[r.id + "|" + w] || "臨時") + (r.two_person ? "・2人介助 " + Math.min(got, 2) + "/2" : "") + "）") + "</button>";
       }).join("") : '<span class="subtitle">今日の入浴者は登録されていません（入居者入浴タブで登録）</span>';
+      const mismatches = [];
+      Object.keys(cellResidents).forEach(function (k) {
+        const resName = cellResidents[k];
+        const res = residents.find(function (x) { return x.name === resName; });
+        const staff = roster.find(function (x) { return x.id === k.split("|")[0]; });
+        if (!res || !staff || !res.gender_pref || res.gender_pref === "どちらでも") return;
+        const want = res.gender_pref === "男性のみ" ? "男" : "女";
+        if (staff.gender && staff.gender !== want) {
+          const label = res.room + " " + res.name + "（" + res.gender_pref + "）← " + staff.name;
+          if (mismatches.indexOf(label) < 0) mismatches.push(label);
+        }
+      });
+      if (mismatches.length) chips.innerHTML += '<div class="subtitle" style="color:#c62828;font-weight:bold">⚠ 同姓介助の希望と違う配置：' + mismatches.map(escapeHtml).join("、") + "</div>";
       const skipped = scheduled.filter(function (r) { return bathSkips[r.id]; });
       if (skipped.length) chips.innerHTML += skipped.map(function (r) {
         return '<span class="subtitle">中止：' + escapeHtml(r.room + " " + r.name + "（" + bathSkips[r.id] + "）") + "</span>";
@@ -531,7 +544,7 @@
       return OFF_KINDS.indexOf(shiftKinds[p.id] || "") < 0;
     }).map(function (p) {
       const kind = shiftKinds[p.id] || "";
-      return { id: p.id, name: p.name, display: p.display, badge: kind ? (KIND_SHORT[kind] || kind) : "", off: false };
+      return { id: p.id, name: p.name, gender: p.gender || "", display: p.display, badge: kind ? (KIND_SHORT[kind] || kind) : "", off: false };
     });
   }
   function renderGrid() {
@@ -800,7 +813,7 @@
     codes = (codeData || []).filter(function (c) { return c.kind !== "bath"; });
     bathCodes = (codeData || []).filter(function (c) { return c.kind === "bath"; });
     if (!selectedCode && activeCodes().length) selectedCode = activeCodes()[0].code;
-    const { data: profiles } = await db.from("profiles").select("id, name, surname");
+    const { data: profiles } = await db.from("profiles").select("id, name, surname, gender");
     const { data: orderRows } = await db.from("staff_order").select("user_id, sort");
     const sortMap = {};
     (orderRows || []).forEach(function (r) { sortMap[r.user_id] = r.sort; });
@@ -809,7 +822,7 @@
     roster = (profiles || []).map(function (p) {
       return { id: p.id, name: p.name, display: p.surname && surnameCount[p.surname] === 1 ? p.surname : p.name, sort: sortMap[p.id] != null ? sortMap[p.id] : 9999 };
     }).sort(function (a, b) { return a.sort - b.sort; });
-    const { data: residentData } = await db.from("residents").select("id, name, room, care_level").eq("active", true);
+    const { data: residentData } = await db.from("residents").select("id, name, room, care_level, two_person, gender_pref").eq("active", true);
     residents = (residentData || []).sort(function (a, b) { return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0); });
     const { data: cellData } = await db.from("ws_cells").select("*").eq("work_date", date);
     cells = {};

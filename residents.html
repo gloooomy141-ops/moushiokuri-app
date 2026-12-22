@@ -589,6 +589,10 @@
       + '<div>入浴曜日 <span id="bathDayBtns"></span></div>'
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
       + '<label>薬情の写真 <input type="file" id="fMedPhoto" accept="image/*"></label><div id="medPhotoBox"></div>'
+      + '<label>同姓介助の希望 <select id="fGenderPref">'
+      + ["どちらでも", "男性のみ", "女性のみ"].map(function (v) {
+          return '<option value="' + v + '"' + ((r.gender_pref || "どちらでも") === v ? " selected" : "") + ">" + v + "</option>";
+        }).join("") + "</select></label>"
       + '<h4>在籍・退去</h4>'
       + '<label>状態 <select id="fActive"><option value="1"' + (r.active !== false ? " selected" : "") + '>在籍</option><option value="0"' + (r.active === false ? " selected" : "") + '>退去</option></select></label>'
       + '<label>退去日 <input type="date" id="fDepartedDate" value="' + escapeHtml(r.departed_date || "") + '"></label>'
@@ -642,7 +646,8 @@
         bath_days: document.getElementById("fBathDays").value.trim(),
         active: document.getElementById("fActive").value === "1",
         departed_date: document.getElementById("fDepartedDate").value || null,
-        departed_memo: document.getElementById("fDepartedMemo").value.trim()
+        departed_memo: document.getElementById("fDepartedMemo").value.trim(),
+        gender_pref: document.getElementById("fGenderPref").value
       };
       const photoFile = document.getElementById("fMedPhoto").files[0];
       if (photoFile) {
