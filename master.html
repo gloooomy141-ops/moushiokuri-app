@@ -2145,8 +2145,9 @@
       : '<span class="badge badge-off">職員</span>';
     const self = (p.id === currentUserId);
     return '<div class="master-row"><span>' + escapeHtml(p.name || "") + badge
-      + '<br><small>ID: ' + escapeHtml(loginIdOf(p.email)) + (self ? '（自分）' : '') + ' ／ 苗字：' + escapeHtml(p.surname || "未設定") + '</small></span>'
+      + '<br><small>ID: ' + escapeHtml(loginIdOf(p.email)) + (self ? '（自分）' : '') + ' ／ 苗字：' + escapeHtml(p.surname || "未設定") + ' ／ 性別：' + escapeHtml(p.gender || "未設定") + '</small></span>'
       + staffMoveButtons(p, i, n)
+      + '<button type="button" data-gender="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '" data-current="' + escapeHtml(p.gender || "") + '">性別</button>'
       + '<button type="button" data-surname="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '" data-current="' + escapeHtml(p.surname || "") + '">苗字</button>'
       + '<button type="button" data-pw="' + p.id + '" data-name="' + escapeHtml(p.name || "") + '">パスワード</button>'
       + '<button type="button" data-role="' + p.id + '" data-next="' + (isAdmin ? "staff" : "admin") + '" data-name="' + escapeHtml(p.name || "") + '">権限</button>'
@@ -2393,6 +2394,19 @@
           await callAdmin({ action: "reset_password", user_id: btn.getAttribute("data-pw"), password: pw });
           accountStatus.textContent = "パスワードを変更しました：" + name;
         } catch (e) { accountStatus.textContent = "変更失敗: " + e.message; }
+      });
+    });
+    accountList.querySelectorAll("button[data-gender]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const name = btn.getAttribute("data-name");
+        const cur = btn.getAttribute("data-current") || "";
+        const v = prompt(name + " の性別（男/女、空欄で未設定）", cur);
+        if (v === null) return;
+        const gender = v.trim();
+        if (gender && gender !== "男" && gender !== "女") { accountStatus.textContent = "性別は「男」か「女」で入れてください。"; return; }
+        const { error } = await db.from("profiles").update({ gender: gender }).eq("id", btn.getAttribute("data-gender"));
+        accountStatus.textContent = error ? "保存エラー：" + error.message : "性別を保存しました：" + name;
+        if (!error) loadAccounts();
       });
     });
     accountList.querySelectorAll("button[data-role]").forEach(function (btn) {
