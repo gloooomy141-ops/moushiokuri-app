@@ -2342,7 +2342,7 @@
     loadSupplies();
   });
   async function loadAccounts() {
-    const { data, error } = await db.from("profiles").select("id, email, name, role, surname").order("name", { ascending: true });
+    const { data, error } = await db.from("profiles").select("id, email, name, role, surname, gender").order("name", { ascending: true });
     if (error) { accountList.textContent = "アカウント読み込み失敗: " + error.message; return; }
     const { data: orderData } = await db.from("staff_order").select("user_id, sort");
     const orderMap = {};
