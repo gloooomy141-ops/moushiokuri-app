@@ -586,9 +586,10 @@
       + field("体位交換（頻度・方法・注意）", "fPosition", r.position_change)
       + field("薬アレルギー", "fMedAllergy", r.med_allergy)
       + field("お薬メモ（服薬方法・粉砕可否・配薬注意・確認日）", "fMedNote", r.med_note)
+      + '<label>薬情の写真 <input type="file" id="fMedPhoto" accept="image/*"></label><div id="medPhotoBox"></div>'
+      + "<h4>入浴</h4>"
       + '<div>入浴曜日 <span id="bathDayBtns"></span></div>'
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
-      + '<label>薬情の写真 <input type="file" id="fMedPhoto" accept="image/*"></label><div id="medPhotoBox"></div>'
       + '<label>同姓介助の希望 <select id="fGenderPref">'
       + ["どちらでも", "男性のみ", "女性のみ"].map(function (v) {
           return '<option value="' + v + '"' + ((r.gender_pref || "どちらでも") === v ? " selected" : "") + ">" + v + "</option>";
