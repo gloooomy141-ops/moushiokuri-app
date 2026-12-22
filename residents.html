@@ -452,9 +452,11 @@
       ["hydration", "水分補給", null],
       ["eating_help", "食事介助の進め方", null]
     ]},
-    { title: "入浴・口腔ケア・着脱・麻痺", fields: [
+    { title: "入浴", fields: [
       ["bath_form", "入浴形態", ["個浴", "機械浴", "シャワー", "清拭"]],
-      ["bath_note", "入浴時の注意点", null],
+      ["bath_note", "入浴時の注意点", null]
+    ]},
+    { title: "口腔ケア・着脱・麻痺", fields: [
       ["oral_care", "口腔ケア", ["自立", "見守り", "一部介助", "全介助"]],
       ["dressing", "着脱", ["自立", "見守り", "一部介助", "全介助"]],
       ["paralysis", "麻痺", ["なし", "右半身", "左半身", "両下肢"]]
@@ -579,7 +581,7 @@
           return '<button type="button" data-dtab="' + t[0] + '"' + (i === 0 ? ' class="active"' : "") + ">" + t[1] + "</button>";
         }).join("") + "</div>"
       + '<div data-dpanel="adl">'
-      + sectionHtml(r, ["移動・移乗・認知症", "コミュニケーション・感覚", "排泄", "入浴・口腔ケア・着脱・麻痺", "IADL（生活のしやすさ）", "ナースコール", "特記・手順"])
+      + sectionHtml(r, ["移動・移乗・認知症", "コミュニケーション・感覚", "排泄", "口腔ケア・着脱・麻痺", "IADL（生活のしやすさ）", "ナースコール", "特記・手順"])
       + "<h4>義歯・補聴器・体位交換・お薬</h4>"
       + field("義歯（種類・保管場所・ポリグリップ等）", "fDenture", r.denture)
       + field("補聴器（耳・保管場所・電池等）", "fHearing", r.hearing_aid)
@@ -587,7 +589,7 @@
       + field("薬アレルギー", "fMedAllergy", r.med_allergy)
       + field("お薬メモ（服薬方法・粉砕可否・配薬注意・確認日）", "fMedNote", r.med_note)
       + '<label>薬情の写真 <input type="file" id="fMedPhoto" accept="image/*"></label><div id="medPhotoBox"></div>'
-      + "<h4>入浴</h4>"
+      + sectionHtml(r, ["入浴"])
       + '<div>入浴曜日 <span id="bathDayBtns"></span></div>'
       + field("入浴曜日（例：月・金）", "fBathDays", r.bath_days)
       + '<label>同姓介助の希望 <select id="fGenderPref">'
