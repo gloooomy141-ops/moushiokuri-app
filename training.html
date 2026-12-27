@@ -243,6 +243,7 @@
 <label>年度 <select id="planFySelect"></select></label>
 <button type="button" id="planCsvBtn">計画表CSVを出力</button>
 <button type="button" id="recordCsvBtn">実施記録CSVを出力</button>
+<button type="button" id="courseCsvBtn">講座・問題CSVを出力</button>
 <div id="planTable" style="overflow-x:auto;margin-top:10px"></div>
 </div>
 
@@ -634,7 +635,29 @@
   let currentTab = "mine";
   function setTab(tab) {
     currentTab = tab;
-    document.getElementById("tabMine").classList.toggle("active", tab === "mine");
+    document.getElementById("courseCsvBtn").addEventListener("click", function () {
+    function q(v) { return '"' + String(v === null || v === undefined ? "" : v).replace(/"/g, '""') + '"'; }
+    const list = videos.filter(function (v) { return v.statutory; });
+    let maxQ = 0;
+    list.forEach(function (v) { maxQ = Math.max(maxQ, questionsOf(v.id).length); });
+    const head = ["講座タイトル", "URL", "カテゴリ", "実施予定月", "実施予定月2"];
+    for (let i = 1; i <= maxQ; i++) { head.push("問題" + i, "選択肢" + i, "正解" + i); }
+    let csv = head.map(q).join(",") + "\n";
+    list.forEach(function (v) {
+      const row = [v.title, v.external_url || v.youtube_url || "", v.category_name || "", v.scheduled_month || "", v.scheduled_month2 || ""];
+      const qs = questionsOf(v.id);
+      for (let i = 0; i < maxQ; i++) {
+        const qq = qs[i];
+        if (qq) {
+          const choices = qq.choices.split("\n").filter(function (c) { return c.trim(); });
+          row.push(qq.question, choices.join(" / "), choices[qq.correct_index] || "");
+        } else { row.push("", "", ""); }
+      }
+      csv += row.map(q).join(",") + "\n";
+    });
+    downloadCsv("training-courses.csv", csv);
+  });
+  document.getElementById("tabMine").classList.toggle("active", tab === "mine");
     document.getElementById("tabList").classList.toggle("active", tab === "list");
     document.getElementById("tabPlan").classList.toggle("active", tab === "plan");
     document.getElementById("mineView").style.display = tab === "mine" ? "block" : "none";
