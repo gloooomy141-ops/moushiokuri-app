@@ -243,7 +243,7 @@
 <label>年度 <select id="planFySelect"></select></label>
 <button type="button" id="planCsvBtn">計画表CSVを出力</button>
 <button type="button" id="recordCsvBtn">実施記録CSVを出力</button>
-<button type="button" id="courseCsvBtn">講座・問題CSVを出力</button>
+<button type="button" id="courseCsvBtn">研修講座CSVエクスポート</button>
 <div id="planTable" style="overflow-x:auto;margin-top:10px"></div>
 </div>
 
@@ -635,28 +635,6 @@
   let currentTab = "mine";
   function setTab(tab) {
     currentTab = tab;
-    document.getElementById("courseCsvBtn").addEventListener("click", function () {
-    function q(v) { return '"' + String(v === null || v === undefined ? "" : v).replace(/"/g, '""') + '"'; }
-    const list = videos.filter(function (v) { return v.statutory; });
-    let maxQ = 0;
-    list.forEach(function (v) { maxQ = Math.max(maxQ, questionsOf(v.id).length); });
-    const head = ["講座タイトル", "URL", "カテゴリ", "実施予定月", "実施予定月2"];
-    for (let i = 1; i <= maxQ; i++) { head.push("問題" + i, "選択肢" + i + "-1", "選択肢" + i + "-2", "選択肢" + i + "-3", "正解" + i); }
-    let csv = head.map(q).join(",") + "\n";
-    list.forEach(function (v) {
-      const row = [v.title, v.external_url || v.youtube_url || "", v.category_name || "", v.scheduled_month || "", v.scheduled_month2 || ""];
-      const qs = questionsOf(v.id);
-      for (let i = 0; i < maxQ; i++) {
-        const qq = qs[i];
-        if (qq) {
-          const choices = qq.choices.split("\n").filter(function (c) { return c.trim(); });
-          row.push(qq.question, choices[0] || "", choices[1] || "", choices[2] || "", String((qq.correct_index || 0) + 1));
-        } else { row.push("", "", "", "", ""); }
-      }
-      csv += row.map(q).join(",") + "\n";
-    });
-    downloadCsv("training-courses.csv", csv);
-  });
   document.getElementById("tabMine").classList.toggle("active", tab === "mine");
     document.getElementById("tabList").classList.toggle("active", tab === "list");
     document.getElementById("tabPlan").classList.toggle("active", tab === "plan");
@@ -923,6 +901,31 @@
       });
     });
     downloadCsv("training-records-" + fy + ".csv", csv);
+  });
+  document.getElementById("courseCsvBtn").addEventListener("click", function () {
+    function csvCell(value) {
+      const text = value == null ? "" : String(value);
+      return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    }
+    function questionCells(q) {
+      if (!q) return ["", "", "", "", ""];
+      const choices = String(q.choices || "").split("\n");
+      while (choices.length < 3) choices.push("");
+      return [q.question || "", choices[0].trim(), choices[1].trim(), choices[2].trim(), Number(q.correct_index) + 1];
+    }
+    const rows = [["講座タイトル", "URL", "カテゴリ", "実施予定月", "実施予定月2", "問題1", "選択肢1-1", "選択肢1-2", "選択肢1-3", "正解1", "問題2", "選択肢2-1", "選択肢2-2", "選択肢2-3", "正解2"]];
+    videos.filter(function (v) { return v.statutory; })
+      .sort(function (a, b) {
+        const ma = a.scheduled_month || "9999-99", mb = b.scheduled_month || "9999-99";
+        if (ma !== mb) return ma < mb ? -1 : 1;
+        return a.id - b.id;
+      })
+      .forEach(function (v) {
+        const qs = questionsOf(v.id);
+        rows.push([v.title || "", v.external_url || v.youtube_url || "", v.category_name || "", v.scheduled_month || "", v.scheduled_month2 || ""]
+          .concat(questionCells(qs[0]), questionCells(qs[1])));
+      });
+    downloadCsv("training-courses.csv", rows.map(function (r) { return r.map(csvCell).join(","); }).join("\n") + "\n");
   });
   document.getElementById("tabMine").addEventListener("click", function () { setTab("mine"); });
   document.getElementById("tabList").addEventListener("click", function () { setTab("list"); });
