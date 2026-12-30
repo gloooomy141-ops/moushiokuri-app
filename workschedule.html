@@ -191,10 +191,10 @@
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
   <div id="codeLegend" style="display:none;font-size:9px;margin:4px 0"></div>
-  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div><div>振替・中止 <select id="bathSkipSelect"></select> <input type="text" id="bathSkipReason" placeholder="理由（例：体調不良で明日へ）"> <button type="button" class="small-btn" id="bathSkipBtn">今日は入らない</button></div></div>
+  <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><label>風呂場（階） <select id="bathFloor"><option value="">自動（入居者の階）</option></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div><div>振替・中止 <select id="bathSkipSelect"></select> <input type="text" id="bathSkipReason" placeholder="理由（例：体調不良で明日へ）"> <button type="button" class="small-btn" id="bathSkipBtn">今日は入らない</button></div></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <p id="todayInfo" style="background:#e8f5e9;border:1px solid #2e7d32;border-radius:8px;padding:8px"></p>
-  <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div>
+  <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div><div id="bathListBox"></div>
 </div>
 
 <div class="card" id="breakCard">
@@ -477,6 +477,22 @@
     return "";
   }
   let bathSkips = {};
+  let bathFloors = {}; // userId|slot -> "2階"
+  function residentFloor(r) { const f = r ? Math.floor((parseInt(r.room, 10) || 0) / 100) : 0; return f ? f + "階" : ""; }
+  function floorOptions() {
+    const set = {};
+    Object.keys(cleaningSched).forEach(function (f) { const m = String(f).match(/(\d+)/); if (m) set[Number(m[1])] = true; });
+    residents.forEach(function (r) { const f = Math.floor((parseInt(r.room, 10) || 0) / 100); if (f) set[f] = true; });
+    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; }).map(function (f) { return f + "階"; });
+  }
+  function cellFloor(key, rn) {
+    if (bathFloors[key]) return bathFloors[key];
+    const res = residents.find(function (x) { return x.name === rn; });
+    return residentFloor(res);
+  }
+  async function saveBathFloors() {
+    await db.from("app_settings").upsert({ key: "ws_bath_floor_" + currentDate(), value: JSON.stringify(bathFloors), updated_at: new Date().toISOString() });
+  }
   function renderBathAssign() {
     const sel = document.getElementById("bathResident");
     if (!sel) return;
@@ -495,6 +511,12 @@
       + (todayBathers.length ? '<optgroup label="今日の入浴者">' + todayBathers.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name + "（" + (bathCells[r.id + "|" + w] || "臨時") + "）") + "</option>"; }).join("") + "</optgroup>" : "")
       + '<optgroup label="全入居者">' + others.map(function (r) { return '<option value="' + r.id + '">' + escapeHtml(r.room + " " + r.name) + "</option>"; }).join("") + "</optgroup>";
     if (keepValue) sel.value = keepValue;
+    const floorSel = document.getElementById("bathFloor");
+    if (floorSel) {
+      const keepFloor = floorSel.value;
+      floorSel.innerHTML = '<option value="">自動（入居者の階）</option>' + floorOptions().map(function (f) { return '<option value="' + f + '">' + f + "風呂</option>"; }).join("");
+      floorSel.value = keepFloor;
+    }
     const chips = document.getElementById("bathChips");
     if (chips) {
       const assignedStaff = {};
@@ -606,17 +628,17 @@
           const ch = cellMap[p.id + "|" + s] || "";
           const rn = cellResidents[p.id + "|" + s] || "";
           let span = 1;
-          while (s + span < n && (cellMap[p.id + "|" + (s + span)] || "") === ch && (cellResidents[p.id + "|" + (s + span)] || "") === rn) span++;
+          while (s + span < n && (cellMap[p.id + "|" + (s + span)] || "") === ch && (cellResidents[p.id + "|" + (s + span)] || "") === rn && (bathFloors[p.id + "|" + (s + span)] || "") === (bathFloors[p.id + "|" + s] || "")) span++;
           if (!ch) {
             brow += '<td colspan="' + span + '" style="background-image:linear-gradient(to right, transparent calc(100% - 1px), #dddddd calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"></td>';
           } else {
             let detail = "";
             if (ch === "入" && rn) {
               const res = residents.find(function (x) { return x.name === rn; });
-              const floor = res ? Math.floor((parseInt(res.room, 10) || 0) / 100) : "";
+              const floor = cellFloor(p.id + "|" + s, rn);
               const wcode = res ? (bathCells[res.id + "|" + weekdayOf(currentDate())] || "") : "";
               const typeLabel = wcode === "機" ? "機械" : wcode === "個" ? "一般" : wcode === "シ" ? "シャワー" : wcode === "拭" ? "清拭" : "";
-              detail = rn.replace(/^ダミー/, "") + (floor ? "・" + floor + "F" + typeLabel : "");
+              detail = rn.replace(/^ダミー/, "") + (floor ? "・" + floor.replace("階", "F") + typeLabel : "");
             } else {
               const c = codes.find(function (x) { return x.code === ch; });
               detail = c ? c.name : "";
@@ -639,9 +661,8 @@
         const prevRn = s > 0 ? (cellResidents[p.id + "|" + (s - 1)] || "") : "";
         let sub = "";
         if (rn && rn !== prevRn) {
-          const res = residents.find(function (x) { return x.name === rn; });
-          const floor = res ? Math.floor((parseInt(res.room, 10) || 0) / 100) : "";
-          sub = rn.replace(/^ダミー/, "") + (floor ? "・" + floor + "階風呂" : "");
+          const floor = cellFloor(p.id + "|" + s, rn);
+          sub = rn.replace(/^ダミー/, "") + (floor ? "・" + floor + "風呂" : "");
         }
         row += '<td class="ws-sub" style="background:' + (rn ? "#e0f2fe" : "#ffffff") + '">' + escapeHtml(sub) + "</td>";
       }
@@ -678,6 +699,21 @@
       });
       const warns = [];
       if (missing.length) warns.push("⚠ 入浴の担当が足りていません：" + missing.map(function (r) { return r.room + " " + r.name; }).join("、"));
+      const floorUse = {};
+      Object.keys(cellResidents).forEach(function (k) {
+        if (cells[k] !== "入" || !cellResidents[k]) return;
+        const slot = k.split("|")[1];
+        const fl = cellFloor(k, cellResidents[k]);
+        if (!fl) return;
+        const fk = fl + "|" + slot;
+        if (!floorUse[fk]) floorUse[fk] = {};
+        floorUse[fk][cellResidents[k]] = true;
+      });
+      const overlaps = Object.keys(floorUse).filter(function (fk) { return Object.keys(floorUse[fk]).length > 1; }).sort();
+      if (overlaps.length) warns.push("⚠ 風呂場が重なっています：" + overlaps.map(function (fk) {
+        const parts = fk.split("|");
+        return parts[0] + "風呂 " + slotTime(Number(parts[1])) + "（" + Object.keys(floorUse[fk]).join("・") + "）";
+      }).join("、"));
       const usedCodes = {};
       Object.keys(cells).forEach(function (k) { if (cells[k]) usedCodes[cells[k]] = true; });
       const cleanFloors = [], linenFloors = [];
@@ -697,6 +733,31 @@
         warnEl.textContent = warns.join(" ／ ");
       } else warnEl.style.display = "none";
     } else if (warnEl) warnEl.style.display = "none";
+    const listBox = document.getElementById("bathListBox");
+    if (listBox) {
+      if (currentTab !== "staff") { listBox.innerHTML = ""; }
+      else {
+        const items = [];
+        roster.forEach(function (p) {
+          let s = 0;
+          while (s < slotCount()) {
+            const rn = cellResidents[p.id + "|" + s] || "";
+            if (cells[p.id + "|" + s] === "入" && rn) {
+              const fl = cellFloor(p.id + "|" + s, rn);
+              let e = s + 1;
+              while (e < slotCount() && cells[p.id + "|" + e] === "入" && (cellResidents[p.id + "|" + e] || "") === rn && cellFloor(p.id + "|" + e, rn) === fl) e++;
+              items.push({ start: s, end: e, name: rn, floor: fl, staff: p.display });
+              s = e;
+            } else s++;
+          }
+        });
+        items.sort(function (a, b) { return a.start - b.start || a.floor.localeCompare(b.floor, "ja"); });
+        listBox.innerHTML = items.length ? "<h3>入浴割当</h3>" + items.map(function (it) {
+          const res = residents.find(function (x) { return x.name === it.name; });
+          return '<div class="subtitle">' + slotTime(it.start) + "〜" + slotTime(it.end) + "　" + escapeHtml((res ? res.room + " " : "") + it.name) + "　" + escapeHtml(it.floor ? it.floor + "風呂" : "階未定") + "　担当：" + escapeHtml(it.staff) + "</div>";
+        }).join("") : "";
+      }
+    }
   }
   function renderWeeklyGrid() {
     const youbi = ["月", "火", "水", "木", "金", "土", "日"];
@@ -787,7 +848,12 @@
           const r = strokeChanges[k] === "入" && sel && sel.value ? residents.find(function (x) { return String(x.id) === sel.value; }) : null;
           row.resident_id = r ? r.id : null;
           row.resident_name = r ? r.name : "";
-          if (r) cellResidents[k] = r.name; else delete cellResidents[k];
+          if (r) {
+            cellResidents[k] = r.name;
+            const fsel = document.getElementById("bathFloor");
+            bathFloors[k] = (fsel && fsel.value) || residentFloor(r);
+            if (!bathFloors[k]) delete bathFloors[k];
+          } else { delete cellResidents[k]; delete bathFloors[k]; }
         }
         row[idCol] = isBath ? Number(uid) : uid;
         row[nameCol] = who;
@@ -797,6 +863,7 @@
         deletes.push({ uid: uid, slot: slot });
         delete activeCells()[k];
         delete cellResidents[k];
+        if (!isBath) delete bathFloors[k];
       }
     });
     if (upserts.length) await db.from(table).upsert(upserts, { onConflict: isBath ? "resident_id,weekday" : "work_date," + idCol + ",slot" });
@@ -804,6 +871,7 @@
       if (isBath) await db.from(table).delete().eq(idCol, Number(d.uid)).eq("weekday", d.slot);
       else await db.from(table).delete().eq("work_date", date).eq(idCol, d.uid).eq("slot", d.slot);
     }
+    if (!isBath) await saveBathFloors();
     await logAction(isBath ? "入浴週間変更" : "分担変更", who + " " + (isBath ? ["月", "火", "水", "木", "金", "土", "日"][minSlot] + "曜" : slotTime(minSlot) + "〜" + slotTime(maxSlot + 1)) + " → " + (selectedCode || "消去"));
     strokeChanges = {};
     renderGrid();
@@ -980,7 +1048,9 @@
       bathExtras = extraRow && extraRow.value ? JSON.parse(extraRow.value) : [];
       const { data: skipRow } = await db.from("app_settings").select("value").eq("key", "bath_skip_" + date).maybeSingle();
       bathSkips = skipRow && skipRow.value ? JSON.parse(skipRow.value) : {};
-    } catch (e) { bathExtras = []; bathSkips = {}; }
+      const { data: floorRow } = await db.from("app_settings").select("value").eq("key", "ws_bath_floor_" + date).maybeSingle();
+      bathFloors = floorRow && floorRow.value ? JSON.parse(floorRow.value) : {};
+    } catch (e) { bathExtras = []; bathSkips = {}; bathFloors = {}; }
     try {
       const { data: leaderRow } = await db.from("app_settings").select("value").eq("key", "ws_leader_" + date).maybeSingle();
       dayLeaders = leaderRow && leaderRow.value ? JSON.parse(leaderRow.value) : { care: "", nurse: "" };
@@ -1055,6 +1125,10 @@
       return { work_date: currentDate(), user_id: c.user_id, user_name: c.user_name, slot: c.slot, code_char: c.code_char, resident_id: c.resident_id || null, resident_name: c.resident_name || "" };
     });
     await db.from(table).insert(rows);
+    if (!isBath) {
+      const { data: prevFloor } = await db.from("app_settings").select("value").eq("key", "ws_bath_floor_" + prev).maybeSingle();
+      await db.from("app_settings").upsert({ key: "ws_bath_floor_" + currentDate(), value: prevFloor && prevFloor.value ? prevFloor.value : "{}", updated_at: new Date().toISOString() });
+    }
     await logAction(isBath ? "入浴先週コピー" : "先週コピー", prev + " のデータをコピー");
     loadAll();
   });
