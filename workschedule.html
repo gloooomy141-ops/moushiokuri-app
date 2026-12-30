@@ -124,16 +124,34 @@
   .ws-leader { display: inline-block; margin-left: 4px; background: #b45309; color: #ffffff; border-radius: 4px; padding: 0 4px; font-size: 11px; font-weight: bold; }
   .ws-kind { display: inline-block; margin-left: 4px; background: #14532d; color: #ffffff; border-radius: 4px; padding: 0 4px; font-size: 11px; }
   #gridWrap.ws-editing .ws-cell { touch-action: none; }
-  @page { size: A3 landscape; margin: 8mm; }
+  @page { size: A3 landscape; margin: 5mm; }
+  .ws-table .ws-hour-start { border-left: 2px solid #555555; }
+  #printMemo { display: none; }
   @media print {
-    body { background: #ffffff; }
-    .app-nav, .topbar, #offlineBanner, #idleBanner, #palette, #editToggleBtn, #printBtn, #copyPrevBtn, #prevDayBtn, #nextDayBtn, #todayBtn, #logBox { display: none !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { background: #ffffff; padding: 0; font-size: 12px; }
+    .app-nav, .topbar, #offlineBanner, #idleBanner, #palette, #editToggleBtn, #printBtn, #copyPrevBtn, #prevDayBtn, #nextDayBtn, #todayBtn, #logBox, #breakCard, .logo-head, .subtitle, #wsWarn, #bathAssignRow, #leaderRow, #dateInput, label[for] { display: none !important; }
+    .card { border: none; box-shadow: none; margin: 0; padding: 2px 0; }
+    #dayInfo { display: block !important; font-size: 16px; font-weight: bold; margin: 0 0 2px; }
+    #todayInfo { font-size: 12px; padding: 4px 8px; margin: 2px 0; }
     #gridWrap { overflow: visible; }
-    .ws-table { font-size: 8px; width: 100%; table-layout: fixed; }
-    .ws-table th, .ws-table td { min-width: 0; height: 14px; padding: 0; overflow: hidden; }
-    .ws-table .ws-staff { position: static; width: 56px; min-width: 56px; }
-    #wsWarn, #bathAssignRow, #breakRow, #memoRow, #leaderRow { display: none !important; }
-    #codeLegend { display: block !important; }
+    .ws-table { font-size: 10px; width: 100%; table-layout: fixed; }
+    .ws-table th, .ws-table td { min-width: 0; height: auto; padding: 1px; overflow: hidden; border-color: #999999; }
+    .ws-table .ws-staff { position: static; width: 72px; min-width: 72px; font-size: 11px; font-weight: bold; }
+    .ws-table .ws-hour { font-size: 11px; font-weight: bold; border-left: 2px solid #555555; }
+    .ws-table .ws-hour-start { border-left: 2px solid #555555; }
+    .ws-table .ws-block { height: auto; padding: 2px 3px; }
+    .ws-block-code { font-size: 12px; }
+    .ws-block-detail { font-size: 9px; white-space: normal; }
+    .ws-table .ws-sub { font-size: 8px; }
+    #codeLegend { display: block !important; font-size: 10px !important; }
+    #bathListBox { font-size: 11px; margin-top: 4px; }
+    #bathListBox h3 { margin: 4px 0 2px; font-size: 13px; }
+    #bathListBox .subtitle { display: block !important; font-size: 11px; }
+    #printMemo { display: block; margin-top: 6px; border: 1.5px solid #555555; border-radius: 6px; padding: 6px 10px; min-height: 64px; }
+    #printMemo .pm-title { font-weight: bold; font-size: 12px; }
+    #printMemo .pm-line { border-bottom: 1px solid #bbbbbb; height: 22px; }
+    #detailBox input, #dayMemo, #saveMemoBtn { display: none !important; }
   }
 
   /* design pack 2026-12-13 */
@@ -194,7 +212,7 @@
   <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><label>風呂場（階） <select id="bathFloor"><option value="">自動（入居者の階）</option></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div><div>振替・中止 <select id="bathSkipSelect"></select> <input type="text" id="bathSkipReason" placeholder="理由（例：体調不良で明日へ）"> <button type="button" class="small-btn" id="bathSkipBtn">今日は入らない</button></div></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <p id="todayInfo" style="background:#e8f5e9;border:1px solid #2e7d32;border-radius:8px;padding:8px"></p>
-  <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div><div id="bathListBox"></div>
+  <p id="wsWarn" style="display:none;background:#fff3e0;border:1px solid #fb8c00;border-radius:8px;padding:8px"></p><div id="gridWrap"><div id="gridBox">読み込み中…</div></div><div id="bathListBox"></div><div id="printMemo"><div class="pm-title">依頼メモ</div><div class="pm-line"></div><div class="pm-line"></div><div class="pm-line"></div></div>
 </div>
 
 <div class="card" id="breakCard">
@@ -630,7 +648,7 @@
           let span = 1;
           while (s + span < n && (cellMap[p.id + "|" + (s + span)] || "") === ch && (cellResidents[p.id + "|" + (s + span)] || "") === rn && (bathFloors[p.id + "|" + (s + span)] || "") === (bathFloors[p.id + "|" + s] || "")) span++;
           if (!ch) {
-            brow += '<td colspan="' + span + '" style="background-image:linear-gradient(to right, transparent calc(100% - 1px), #dddddd calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"></td>';
+            brow += '<td class="' + (s % 4 === 0 ? "ws-hour-start" : "") + '" colspan="' + span + '" style="background-image:linear-gradient(to right, transparent calc(100% - 1px), #dddddd calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"></td>';
           } else {
             let detail = "";
             if (ch === "入" && rn) {
@@ -643,7 +661,7 @@
               const c = codes.find(function (x) { return x.code === ch; });
               detail = c ? c.name : "";
             }
-            brow += '<td class="ws-block" colspan="' + span + '" style="background-color:' + codeColor(ch) + ';background-image:linear-gradient(to right, transparent calc(100% - 1px), rgba(0,0,0,0.18) calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"><div class="ws-block-code">' + escapeHtml(ch) + '</div><div class="ws-block-detail">' + escapeHtml(detail) + "</div></td>";
+            brow += '<td class="ws-block' + (s % 4 === 0 ? " ws-hour-start" : "") + '" colspan="' + span + '" style="background-color:' + codeColor(ch) + ';background-image:linear-gradient(to right, transparent calc(100% - 1px), rgba(0,0,0,0.18) calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"><div class="ws-block-code">' + escapeHtml(ch) + '</div><div class="ws-block-detail">' + escapeHtml(detail) + "</div></td>";
           }
           s += span;
         }
@@ -653,7 +671,7 @@
       for (let s = 0; s < n; s++) {
         const ch = cellMap[p.id + "|" + s] || "";
         const rn = cellResidents[p.id + "|" + s] || "";
-        row += '<td class="ws-cell" data-user="' + p.id + '" data-slot="' + s + '" title="' + escapeHtml(rn) + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
+        row += '<td class="ws-cell' + (s % 4 === 0 ? " ws-hour-start" : "") + '" data-user="' + p.id + '" data-slot="' + s + '" title="' + escapeHtml(rn) + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
       }
       row += "</tr><tr>";
       for (let s = 0; s < n; s++) {
