@@ -198,6 +198,8 @@
     <div>申し送り 朝 <input type="time" id="hoMorningStart" value="09:00">〜<input type="time" id="hoMorningEnd" value="09:15">
     夕 <input type="time" id="hoEveningStart" value="17:00">〜<input type="time" id="hoEveningEnd" value="17:15">
     <button type="button" class="small-btn" id="handoverPlaceBtn">申し送り枠を初期配置</button></div>
+    <div>仮眠（明け職員のみ） 1人目 <input type="time" id="napStart1" value="00:00"> 2人目 <input type="time" id="napStart2" value="02:00"> 長さ <input type="number" id="napMinutes" value="120" min="15" step="15" style="width:64px">分
+    <button type="button" class="small-btn" id="napPlaceBtn">仮眠を初期配置</button></div>
     <p class="subtitle" id="leaderStatus"></p>
   </div>
 </div>
@@ -470,6 +472,7 @@
   let bathExtras = [];
   let dayLeaders = { care: "", nurse: "" };
   let handoverTimes = { morningStart: "09:00", morningEnd: "09:15", eveningStart: "17:00", eveningEnd: "17:15" };
+  let napTimes = { start1: "00:00", start2: "02:00", minutes: 120 };
   let cleaningSched = {};
   let warnCodes = ["洗"];
   let codeNames = {};
@@ -965,6 +968,9 @@
     document.getElementById("hoMorningEnd").value = handoverTimes.morningEnd;
     document.getElementById("hoEveningStart").value = handoverTimes.eveningStart;
     document.getElementById("hoEveningEnd").value = handoverTimes.eveningEnd;
+    document.getElementById("napStart1").value = napTimes.start1;
+    document.getElementById("napStart2").value = napTimes.start2;
+    document.getElementById("napMinutes").value = napTimes.minutes;
   }
   async function saveLeaders() {
     dayLeaders = { care: document.getElementById("careLeaderSel").value, nurse: document.getElementById("nurseLeaderSel").value };
@@ -980,6 +986,35 @@
       await db.from("app_settings").upsert({ key: "ws_handover_times", value: JSON.stringify(handoverTimes), updated_at: new Date().toISOString() });
       renderTodayInfo(currentDate());
     });
+  });
+  ["napStart1", "napStart2", "napMinutes"].forEach(function (id) {
+    document.getElementById(id).addEventListener("change", async function () {
+      napTimes = { start1: document.getElementById("napStart1").value || "00:00", start2: document.getElementById("napStart2").value || "02:00", minutes: Math.max(15, Number(document.getElementById("napMinutes").value) || 120) };
+      await db.from("app_settings").upsert({ key: "ws_nap_times", value: JSON.stringify(napTimes), updated_at: new Date().toISOString() });
+    });
+  });
+  document.getElementById("napPlaceBtn").addEventListener("click", async function () {
+    const st = document.getElementById("leaderStatus");
+    const ake = roster.filter(function (p) { return shiftKinds[p.id] === "明け"; });
+    if (!ake.length) { st.textContent = "明け職員がいないので仮眠は配置しませんでした（夜勤入りの人には付けません）。"; return; }
+    function toMin(t) { const a = t.split(":"); return Number(a[0]) * 60 + Number(a[1]); }
+    const upserts = [];
+    ake.forEach(function (person, i) {
+      const start = toMin(i % 2 === 0 ? napTimes.start1 : napTimes.start2);
+      for (let m = start; m < start + napTimes.minutes; m += 15) {
+        const slot = Math.round((m - startMin) / 15);
+        if (slot < 0 || slot >= slotCount()) continue;
+        if (cells[person.id + "|" + slot]) continue;
+        cells[person.id + "|" + slot] = "仮";
+        upserts.push({ work_date: currentDate(), user_id: person.id, user_name: person.name, slot: slot, code_char: "仮" });
+      }
+    });
+    if (!upserts.length) { st.textContent = "配置できる空き枠がありませんでした（既に入っている所はそのままです）。"; return; }
+    const { error } = await db.from("ws_cells").upsert(upserts, { onConflict: "work_date,user_id,slot" });
+    st.textContent = error ? "エラー: " + error.message : "明け職員" + ake.length + "名に仮眠を" + upserts.length + "マス配置しました（夜勤入りには付けていません）。";
+    await logAction("仮眠初期配置", upserts.length + "マス");
+    renderGrid();
+    loadLogs();
   });
   document.getElementById("handoverPlaceBtn").addEventListener("click", async function () {
     function slotsOf(start, end) {
@@ -1022,6 +1057,11 @@
       const maxSort = (codeData || []).reduce(function (m, c) { return Math.max(m, c.sort || 0); }, 0);
       const ins = await db.from("ws_codes").insert({ code: "洗", name: "洗濯物戻し", color: "#dbeafe", sort: maxSort + 1, kind: "staff" }).select().single();
       if (!ins.error && ins.data) codeData = (codeData || []).concat([ins.data]);
+    }
+    if (!(codeData || []).some(function (c) { return c.code === "仮" || c.name === "仮眠"; })) {
+      const maxSort2 = (codeData || []).reduce(function (m, c) { return Math.max(m, c.sort || 0); }, 0);
+      const ins2 = await db.from("ws_codes").insert({ code: "仮", name: "仮眠", color: "#e0e7ff", sort: maxSort2 + 1, kind: "staff" }).select().single();
+      if (!ins2.error && ins2.data) codeData = (codeData || []).concat([ins2.data]);
     }
     codeNames = {};
     (codeData || []).forEach(function (c) { codeNames[c.code] = c.name; });
@@ -1074,6 +1114,8 @@
       dayLeaders = leaderRow && leaderRow.value ? JSON.parse(leaderRow.value) : { care: "", nurse: "" };
       const { data: hoRow } = await db.from("app_settings").select("value").eq("key", "ws_handover_times").maybeSingle();
       if (hoRow && hoRow.value) handoverTimes = Object.assign({}, handoverTimes, JSON.parse(hoRow.value));
+      const { data: napRow } = await db.from("app_settings").select("value").eq("key", "ws_nap_times").maybeSingle();
+      if (napRow && napRow.value) napTimes = Object.assign({}, napTimes, JSON.parse(napRow.value));
       const { data: cleanRow } = await db.from("app_settings").select("value").eq("key", "cleaning_schedule").maybeSingle();
       cleaningSched = cleanRow && cleanRow.value ? JSON.parse(cleanRow.value) : {};
       const { data: warnRow } = await db.from("app_settings").select("value").eq("key", "ws_warn_codes").maybeSingle();
