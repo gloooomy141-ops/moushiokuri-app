@@ -751,7 +751,7 @@
     const mm = Number(dateStr.slice(5, 7));
     return mm >= 4 ? y : y - 1;
   }
-  const JOB_TYPES = ["介護", "看護", "事務", "ケアマネジャー", "リハビリ", "その他"];
+  const JOB_TYPES = ["介護", "看護", "施設長", "事務", "ケアマネジャー", "リハビリ", "その他"];
   const SHIFT_KINDS = ["早番", "日勤", "遅番", "夜勤"];
   let autoStaff = [];
   async function loadAutoSettings() {

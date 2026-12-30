@@ -121,6 +121,7 @@
   .ws-table .ws-block { text-align: left; vertical-align: top; padding: 3px 4px; height: 40px; }
   .ws-block-code { font-weight: bold; font-size: 13px; line-height: 1.2; }
   .ws-block-detail { font-size: 10px; line-height: 1.2; white-space: nowrap; }
+  .ws-leader { display: inline-block; margin-left: 4px; background: #b45309; color: #ffffff; border-radius: 4px; padding: 0 4px; font-size: 11px; font-weight: bold; }
   .ws-kind { display: inline-block; margin-left: 4px; background: #14532d; color: #ffffff; border-radius: 4px; padding: 0 4px; font-size: 11px; }
   #gridWrap.ws-editing .ws-cell { touch-action: none; }
   @page { size: A3 landscape; margin: 8mm; }
@@ -131,7 +132,7 @@
     .ws-table { font-size: 8px; width: 100%; table-layout: fixed; }
     .ws-table th, .ws-table td { min-width: 0; height: 14px; padding: 0; overflow: hidden; }
     .ws-table .ws-staff { position: static; width: 56px; min-width: 56px; }
-    #wsWarn, #bathAssignRow, #breakRow, #memoRow { display: none !important; }
+    #wsWarn, #bathAssignRow, #breakRow, #memoRow, #leaderRow { display: none !important; }
   }
 
   /* design pack 2026-12-13 */
@@ -172,6 +173,14 @@
   <button type="button" id="copyPrevBtn">先週の同じ曜日の分担をコピーする</button>
   <button type="button" id="printBtn">A3で印刷する</button>
   <p class="subtitle" id="dayInfo"></p>
+  <div id="leaderRow">
+    <label>介護リーダー <select id="careLeaderSel"><option value="">未選択</option></select></label>
+    <label>看護リーダー <select id="nurseLeaderSel"><option value="">未選択</option></select></label>
+    <div>申し送り 朝 <input type="time" id="hoMorningStart" value="09:00">〜<input type="time" id="hoMorningEnd" value="09:15">
+    夕 <input type="time" id="hoEveningStart" value="17:00">〜<input type="time" id="hoEveningEnd" value="17:15">
+    <button type="button" class="small-btn" id="handoverPlaceBtn">申し送り枠を初期配置</button></div>
+    <p class="subtitle" id="leaderStatus"></p>
+  </div>
 </div>
 
 <div class="card">
@@ -437,6 +446,30 @@
     return (d.getDay() + 6) % 7; // 月=0
   }
   let bathExtras = [];
+  let dayLeaders = { care: "", nurse: "" };
+  let handoverTimes = { morningStart: "09:00", morningEnd: "09:15", eveningStart: "17:00", eveningEnd: "17:15" };
+  let cleaningSched = {};
+  function groupRank(p) {
+    const kind = shiftKinds[p.id] || "";
+    const job = p.job || "";
+    if (kind === "早番") return 2;
+    if (job === "施設長") return 8;
+    if (job === "ケアマネジャー" || job === "ケアマネ") return 9;
+    if (job === "リハビリ") return 10;
+    if (job === "事務") return 11;
+    if (kind === "明け") return job === "看護" ? 1 : 0;
+    if (kind === "遅番") return 4;
+    if (kind === "夜勤") return job === "看護" ? 7 : 6;
+    if (kind === "日勤") return job === "看護" ? 5 : 3;
+    if (job === "看護") return 5;
+    if (job === "介護") return 3;
+    return 12;
+  }
+  function leaderBadge(p) {
+    if (dayLeaders.care && p.id === dayLeaders.care) return "介護リーダー";
+    if (dayLeaders.nurse && p.id === dayLeaders.nurse) return "看護リーダー";
+    return "";
+  }
   let bathSkips = {};
   function renderBathAssign() {
     const sel = document.getElementById("bathResident");
@@ -542,9 +575,11 @@
     }
     return roster.filter(function (p) {
       return OFF_KINDS.indexOf(shiftKinds[p.id] || "") < 0;
+    }).slice().sort(function (a, b) {
+      return groupRank(a) - groupRank(b) || (a.sort - b.sort);
     }).map(function (p) {
       const kind = shiftKinds[p.id] || "";
-      return { id: p.id, name: p.name, gender: p.gender || "", display: p.display, badge: kind ? (KIND_SHORT[kind] || kind) : "", off: false };
+      return { id: p.id, name: p.name, gender: p.gender || "", display: p.display, badge: kind ? (KIND_SHORT[kind] || kind) : "", leader: leaderBadge(p), off: false };
     });
   }
   function renderGrid() {
@@ -559,7 +594,7 @@
     head += "</tr>";
     const rows = rowsData.map(function (p) {
       if (!editMode) {
-        let brow = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
+        let brow = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + (p.leader ? '<span class="ws-leader">' + escapeHtml(p.leader) + "</span>" : "") + "</th>";
         let s = 0;
         while (s < n) {
           const ch = cellMap[p.id + "|" + s] || "";
@@ -586,7 +621,7 @@
         }
         return brow + "</tr>";
       }
-      let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff" rowspan="2">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + "</th>";
+      let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff" rowspan="2">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + (p.leader ? '<span class="ws-leader">' + escapeHtml(p.leader) + "</span>" : "") + "</th>";
       for (let s = 0; s < n; s++) {
         const ch = cellMap[p.id + "|" + s] || "";
         const rn = cellResidents[p.id + "|" + s] || "";
@@ -635,9 +670,21 @@
         const got = staffOf[r.name] ? Object.keys(staffOf[r.name]).length : 0;
         return got < need;
       });
-      if (missing.length) {
+      const warns = [];
+      if (missing.length) warns.push("⚠ 入浴の担当が足りていません：" + missing.map(function (r) { return r.room + " " + r.name; }).join("、"));
+      const usedCodes = {};
+      Object.keys(cells).forEach(function (k) { if (cells[k]) usedCodes[cells[k]] = true; });
+      const cleanFloors = [], linenFloors = [];
+      Object.keys(cleaningSched).sort().forEach(function (f) {
+        const v = (cleaningSched[f] || {})[wday] || "";
+        if (v.indexOf("清掃") >= 0) cleanFloors.push(f);
+        if (v.indexOf("シーツ") >= 0) linenFloors.push(f);
+      });
+      if (cleanFloors.length && !usedCodes["掃"]) warns.push("⚠ 掃除が未配置です（今日の清掃：" + cleanFloors.join("、") + "）");
+      if (linenFloors.length && !usedCodes["リ"]) warns.push("⚠ リネンが未配置です（今日のシーツ交換：" + linenFloors.join("、") + "）");
+      if (warns.length) {
         warnEl.style.display = "block";
-        warnEl.textContent = "⚠ 入浴の担当が足りていません：" + missing.map(function (r) { return r.room + " " + r.name; }).join("、");
+        warnEl.textContent = warns.join(" ／ ");
       } else warnEl.style.display = "none";
     } else if (warnEl) warnEl.style.display = "none";
   }
@@ -795,17 +842,81 @@
     const wdName = ["月", "火", "水", "木", "金", "土", "日"][wd];
     const bathers = residents.filter(function (r) { return (bathCells[r.id + "|" + wd] || bathExtras.indexOf(r.id) >= 0) && !bathSkips[r.id]; })
       .map(function (r) { return (r.room ? r.room + " " : "") + r.name + "（" + (bathCells[r.id + "|" + wd] || "臨時") + "）"; });
-    let cleaningText = "";
-    try {
-      const { data } = await db.from("app_settings").select("value").eq("key", "cleaning_schedule").maybeSingle();
-      const sched = data && data.value ? JSON.parse(data.value) : {};
-      const parts = Object.keys(sched).sort().filter(function (f) { return sched[f][wd]; })
-        .map(function (f) { return f + "：" + sched[f][wd]; });
-      cleaningText = parts.length ? parts.join("、") : "なし";
-    } catch (e) { cleaningText = "（取得できません）"; }
+    const parts = Object.keys(cleaningSched).sort().filter(function (f) { return (cleaningSched[f] || {})[wd]; })
+      .map(function (f) { return f + "：" + cleaningSched[f][wd]; });
+    const cleaningText = parts.length ? parts.join("、") : "なし";
+    function leaderName(id) { const p = roster.find(function (x) { return x.id === id; }); return p ? p.display : ""; }
+    const leaderText = [dayLeaders.care ? "介護リーダー：" + leaderName(dayLeaders.care) : "", dayLeaders.nurse ? "看護リーダー：" + leaderName(dayLeaders.nurse) : ""].filter(Boolean).join("、");
     el.textContent = "今日（" + wdName + "曜） 入浴：" + (bathers.length ? bathers.join("、") : "なし")
-      + " ／ 清掃・シーツ：" + cleaningText;
+      + " ／ 清掃・シーツ：" + cleaningText
+      + (leaderText ? " ／ " + leaderText : "")
+      + " ／ 申し送り 朝" + handoverTimes.morningStart + "〜" + handoverTimes.morningEnd + "・夕" + handoverTimes.eveningStart + "〜" + handoverTimes.eveningEnd;
   }
+  function renderLeaderControls() {
+    function fill(selId, job, value) {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      const list = roster.filter(function (p) { return p.job === job && OFF_KINDS.indexOf(shiftKinds[p.id] || "") < 0; });
+      sel.innerHTML = '<option value="">未選択</option>' + list.map(function (p) {
+        return '<option value="' + p.id + '"' + (p.id === value ? " selected" : "") + ">" + escapeHtml(p.display) + "</option>";
+      }).join("");
+      sel.value = value || "";
+    }
+    fill("careLeaderSel", "介護", dayLeaders.care);
+    fill("nurseLeaderSel", "看護", dayLeaders.nurse);
+    document.getElementById("hoMorningStart").value = handoverTimes.morningStart;
+    document.getElementById("hoMorningEnd").value = handoverTimes.morningEnd;
+    document.getElementById("hoEveningStart").value = handoverTimes.eveningStart;
+    document.getElementById("hoEveningEnd").value = handoverTimes.eveningEnd;
+  }
+  async function saveLeaders() {
+    dayLeaders = { care: document.getElementById("careLeaderSel").value, nurse: document.getElementById("nurseLeaderSel").value };
+    await db.from("app_settings").upsert({ key: "ws_leader_" + currentDate(), value: JSON.stringify(dayLeaders), updated_at: new Date().toISOString() });
+    renderGrid();
+    renderTodayInfo(currentDate());
+  }
+  document.getElementById("careLeaderSel").addEventListener("change", saveLeaders);
+  document.getElementById("nurseLeaderSel").addEventListener("change", saveLeaders);
+  ["hoMorningStart", "hoMorningEnd", "hoEveningStart", "hoEveningEnd"].forEach(function (id) {
+    document.getElementById(id).addEventListener("change", async function () {
+      handoverTimes = { morningStart: document.getElementById("hoMorningStart").value || "09:00", morningEnd: document.getElementById("hoMorningEnd").value || "09:15", eveningStart: document.getElementById("hoEveningStart").value || "17:00", eveningEnd: document.getElementById("hoEveningEnd").value || "17:15" };
+      await db.from("app_settings").upsert({ key: "ws_handover_times", value: JSON.stringify(handoverTimes), updated_at: new Date().toISOString() });
+      renderTodayInfo(currentDate());
+    });
+  });
+  document.getElementById("handoverPlaceBtn").addEventListener("click", async function () {
+    function slotsOf(start, end) {
+      function toMin(t) { const a = t.split(":"); return Number(a[0]) * 60 + Number(a[1]); }
+      const out = [];
+      for (let m = toMin(start); m < toMin(end); m += 15) {
+        const slot = Math.round((m - startMin) / 15);
+        if (slot >= 0 && slot < slotCount()) out.push(slot);
+      }
+      return out;
+    }
+    const morningIds = roster.filter(function (p) { return shiftKinds[p.id] === "明け" || p.id === dayLeaders.care; }).map(function (p) { return p.id; });
+    const eveningIds = roster.filter(function (p) { return shiftKinds[p.id] === "夜勤" || p.id === dayLeaders.nurse; }).map(function (p) { return p.id; });
+    const upserts = [];
+    function place(ids, slots) {
+      ids.forEach(function (uid) {
+        const person = roster.find(function (p) { return p.id === uid; });
+        slots.forEach(function (slot) {
+          if (cells[uid + "|" + slot]) return;
+          cells[uid + "|" + slot] = "申";
+          upserts.push({ work_date: currentDate(), user_id: uid, user_name: person ? person.name : "", slot: slot, code_char: "申" });
+        });
+      });
+    }
+    place(morningIds, slotsOf(handoverTimes.morningStart, handoverTimes.morningEnd));
+    place(eveningIds, slotsOf(handoverTimes.eveningStart, handoverTimes.eveningEnd));
+    const st = document.getElementById("leaderStatus");
+    if (!upserts.length) { st.textContent = "配置できる空き枠がありませんでした（既に入っている所はそのままです）。"; return; }
+    const { error } = await db.from("ws_cells").upsert(upserts, { onConflict: "work_date,user_id,slot" });
+    st.textContent = error ? "エラー: " + error.message : "申し送り枠を" + upserts.length + "マス配置しました。";
+    await logAction("申し送り枠初期配置", upserts.length + "マス");
+    renderGrid();
+    loadLogs();
+  });
   async function loadAll() {
     try {
     const date = currentDate();
@@ -813,14 +924,14 @@
     codes = (codeData || []).filter(function (c) { return c.kind !== "bath"; });
     bathCodes = (codeData || []).filter(function (c) { return c.kind === "bath"; });
     if (!selectedCode && activeCodes().length) selectedCode = activeCodes()[0].code;
-    const { data: profiles } = await db.from("profiles").select("id, name, surname, gender");
+    const { data: profiles } = await db.from("profiles").select("id, name, surname, gender, job_type");
     const { data: orderRows } = await db.from("staff_order").select("user_id, sort");
     const sortMap = {};
     (orderRows || []).forEach(function (r) { sortMap[r.user_id] = r.sort; });
     const surnameCount = {};
     (profiles || []).forEach(function (p) { if (p.surname) surnameCount[p.surname] = (surnameCount[p.surname] || 0) + 1; });
     roster = (profiles || []).map(function (p) {
-      return { id: p.id, name: p.name, display: p.surname && surnameCount[p.surname] === 1 ? p.surname : p.name, sort: sortMap[p.id] != null ? sortMap[p.id] : 9999 };
+      return { id: p.id, name: p.name, gender: p.gender || "", job: p.job_type || "", display: p.surname && surnameCount[p.surname] === 1 ? p.surname : p.name, sort: sortMap[p.id] != null ? sortMap[p.id] : 9999 };
     }).sort(function (a, b) { return a.sort - b.sort; });
     const { data: residentData } = await db.from("residents").select("id, name, room, care_level, two_person, gender_pref").eq("active", true);
     residents = (residentData || []).sort(function (a, b) { return (parseInt(a.room, 10) || 0) - (parseInt(b.room, 10) || 0); });
@@ -852,6 +963,15 @@
       const { data: skipRow } = await db.from("app_settings").select("value").eq("key", "bath_skip_" + date).maybeSingle();
       bathSkips = skipRow && skipRow.value ? JSON.parse(skipRow.value) : {};
     } catch (e) { bathExtras = []; bathSkips = {}; }
+    try {
+      const { data: leaderRow } = await db.from("app_settings").select("value").eq("key", "ws_leader_" + date).maybeSingle();
+      dayLeaders = leaderRow && leaderRow.value ? JSON.parse(leaderRow.value) : { care: "", nurse: "" };
+      const { data: hoRow } = await db.from("app_settings").select("value").eq("key", "ws_handover_times").maybeSingle();
+      if (hoRow && hoRow.value) handoverTimes = Object.assign({}, handoverTimes, JSON.parse(hoRow.value));
+      const { data: cleanRow } = await db.from("app_settings").select("value").eq("key", "cleaning_schedule").maybeSingle();
+      cleaningSched = cleanRow && cleanRow.value ? JSON.parse(cleanRow.value) : {};
+    } catch (e) { dayLeaders = { care: "", nurse: "" }; cleaningSched = {}; }
+    renderLeaderControls();
     renderPalette();
     renderBathAssign();
     renderTodayInfo(date);

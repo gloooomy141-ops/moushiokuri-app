@@ -747,9 +747,9 @@
     floors.forEach(function (f) {
       html += "<tr><th>" + f + "</th>" + WEEKDAYS.map(function (w, i) {
         const v = (cleaningSchedule[f] || {})[i] || "";
-        const bg = v === "清掃" ? "#2e7d32" : v === "シーツ" ? "#1565c0" : v === "清掃・シーツ" ? "#ef6c00" : "transparent";
+        const bg = v === "清掃" ? "#2e7d32" : v === "シーツ" ? "#1565c0" : v ? "#ef6c00" : "transparent";
         return '<td style="background:' + bg + '"><select data-clean-floor="' + f + '" data-clean-day="' + i + '" style="background:transparent;color:inherit">'
-          + [["", "－"], ["清掃", "掃"], ["シーツ", "シ"], ["清掃・シーツ", "掃シ"]].map(function (pair) {
+          + [["", "－"], ["清掃", "掃"], ["シーツ", "シ"], ["清掃・シーツ", "掃シ"], ["清掃／シーツ交換", "掃／シ"], ["シーツ交換／清掃", "シ／掃"]].map(function (pair) {
               return '<option value="' + pair[0] + '"' + (pair[0] === v ? " selected" : "") + ">" + pair[1] + "</option>";
             }).join("") + "</select></td>";
       }).join("") + "</tr>";
@@ -759,7 +759,7 @@
     el.querySelectorAll("[data-clean-floor]").forEach(function (sel) {
       sel.addEventListener("change", function () {
         const v = sel.value;
-        sel.parentElement.style.background = v === "清掃" ? "#2e7d32" : v === "シーツ" ? "#1565c0" : v === "清掃・シーツ" ? "#ef6c00" : "transparent";
+        sel.parentElement.style.background = v === "清掃" ? "#2e7d32" : v === "シーツ" ? "#1565c0" : v ? "#ef6c00" : "transparent";
       });
     });
     document.getElementById("saveCleaningBtn").addEventListener("click", async function () {
