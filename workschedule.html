@@ -806,6 +806,7 @@
     }
     await logAction(isBath ? "入浴週間変更" : "分担変更", who + " " + (isBath ? ["月", "火", "水", "木", "金", "土", "日"][minSlot] + "曜" : slotTime(minSlot) + "〜" + slotTime(maxSlot + 1)) + " → " + (selectedCode || "消去"));
     strokeChanges = {};
+    renderGrid();
     loadLogs();
   }
   document.addEventListener("pointermove", function (e) {
