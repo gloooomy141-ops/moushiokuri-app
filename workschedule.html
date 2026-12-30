@@ -133,6 +133,7 @@
     .ws-table th, .ws-table td { min-width: 0; height: 14px; padding: 0; overflow: hidden; }
     .ws-table .ws-staff { position: static; width: 56px; min-width: 56px; }
     #wsWarn, #bathAssignRow, #breakRow, #memoRow, #leaderRow { display: none !important; }
+    #codeLegend { display: block !important; }
   }
 
   /* design pack 2026-12-13 */
@@ -189,6 +190,7 @@
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
+  <div id="codeLegend" style="display:none;font-size:9px;margin:4px 0"></div>
   <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div><div>振替・中止 <select id="bathSkipSelect"></select> <input type="text" id="bathSkipReason" placeholder="理由（例：体調不良で明日へ）"> <button type="button" class="small-btn" id="bathSkipBtn">今日は入らない</button></div></div>
   <p class="subtitle">編集モードONで、コードを選んでマスをタップ／ドラッグで塗れます（画面スクロールは止まります）。OFFでは閲覧とスクロールだけです。</p>
   <p id="todayInfo" style="background:#e8f5e9;border:1px solid #2e7d32;border-radius:8px;padding:8px"></p>
@@ -438,6 +440,8 @@
     el.querySelectorAll("[data-code]").forEach(function (b) {
       b.addEventListener("click", function () { selectedCode = b.dataset.code; renderPalette(); });
     });
+    const legend = document.getElementById("codeLegend");
+    if (legend) legend.textContent = activeCodes().map(function (c) { return c.code + "＝" + c.name; }).join("　");
     const bathRow = document.getElementById("bathAssignRow");
     if (bathRow) bathRow.style.display = currentTab === "staff" && selectedCode === "入" ? "block" : "none";
   }
@@ -449,6 +453,8 @@
   let dayLeaders = { care: "", nurse: "" };
   let handoverTimes = { morningStart: "09:00", morningEnd: "09:15", eveningStart: "17:00", eveningEnd: "17:15" };
   let cleaningSched = {};
+  let warnCodes = ["洗"];
+  let codeNames = {};
   function groupRank(p) {
     const kind = shiftKinds[p.id] || "";
     const job = p.job || "";
@@ -682,6 +688,10 @@
       });
       if (cleanFloors.length && !usedCodes["掃"]) warns.push("⚠ 掃除が未配置です（今日の清掃：" + cleanFloors.join("、") + "）");
       if (linenFloors.length && !usedCodes["リ"]) warns.push("⚠ リネンが未配置です（今日のシーツ交換：" + linenFloors.join("、") + "）");
+      warnCodes.forEach(function (ch) {
+        if (ch === "掃" || ch === "リ") return;
+        if (!usedCodes[ch]) warns.push("⚠ " + (codeNames[ch] || ch) + "が未配置です");
+      });
       if (warns.length) {
         warnEl.style.display = "block";
         warnEl.textContent = warns.join(" ／ ");
@@ -920,7 +930,14 @@
   async function loadAll() {
     try {
     const date = currentDate();
-    const { data: codeData } = await db.from("ws_codes").select("*").eq("active", true).order("sort", { ascending: true });
+    let { data: codeData } = await db.from("ws_codes").select("*").eq("active", true).order("sort", { ascending: true });
+    if (!(codeData || []).some(function (c) { return c.code === "洗" || c.name === "洗濯物戻し"; })) {
+      const maxSort = (codeData || []).reduce(function (m, c) { return Math.max(m, c.sort || 0); }, 0);
+      const ins = await db.from("ws_codes").insert({ code: "洗", name: "洗濯物戻し", color: "#dbeafe", sort: maxSort + 1, kind: "staff" }).select().single();
+      if (!ins.error && ins.data) codeData = (codeData || []).concat([ins.data]);
+    }
+    codeNames = {};
+    (codeData || []).forEach(function (c) { codeNames[c.code] = c.name; });
     codes = (codeData || []).filter(function (c) { return c.kind !== "bath"; });
     bathCodes = (codeData || []).filter(function (c) { return c.kind === "bath"; });
     if (!selectedCode && activeCodes().length) selectedCode = activeCodes()[0].code;
@@ -970,6 +987,8 @@
       if (hoRow && hoRow.value) handoverTimes = Object.assign({}, handoverTimes, JSON.parse(hoRow.value));
       const { data: cleanRow } = await db.from("app_settings").select("value").eq("key", "cleaning_schedule").maybeSingle();
       cleaningSched = cleanRow && cleanRow.value ? JSON.parse(cleanRow.value) : {};
+      const { data: warnRow } = await db.from("app_settings").select("value").eq("key", "ws_warn_codes").maybeSingle();
+      if (warnRow && warnRow.value) warnCodes = JSON.parse(warnRow.value);
     } catch (e) { dayLeaders = { care: "", nurse: "" }; cleaningSched = {}; }
     renderLeaderControls();
     renderPalette();

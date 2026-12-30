@@ -1490,16 +1490,23 @@
   function minToTime(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
   function timeToMin(t) { const p = (t || "07:00").split(":"); return Number(p[0]) * 60 + Number(p[1]); }
   async function loadWsMaster() {
-    const { data: settings } = await db.from("app_settings").select("key, value").in("key", ["ws_start_min", "ws_end_min"]);
+    const { data: settings } = await db.from("app_settings").select("key, value").in("key", ["ws_start_min", "ws_end_min", "ws_warn_codes"]);
+    let warnCodes = ["洗"];
+    (settings || []).forEach(function (r) { if (r.key === "ws_warn_codes" && r.value) { try { warnCodes = JSON.parse(r.value); } catch (e) {} } });
     (settings || []).forEach(function (r) {
       if (r.key === "ws_start_min") document.getElementById("wsStart").value = minToTime(Number(r.value) || 420);
       if (r.key === "ws_end_min") document.getElementById("wsEnd").value = minToTime(Number(r.value) || 1140);
     });
-    const { data } = await db.from("ws_codes").select("*").order("sort", { ascending: true });
+    let { data } = await db.from("ws_codes").select("*").order("sort", { ascending: true });
+    if (!(data || []).some(function (c) { return c.code === "洗" || c.name === "洗濯物戻し"; })) {
+      const maxSort = (data || []).reduce(function (m, c) { return Math.max(m, c.sort || 0); }, 0);
+      const ins = await db.from("ws_codes").insert({ code: "洗", name: "洗濯物戻し", color: "#dbeafe", sort: maxSort + 1, kind: "staff" }).select().single();
+      if (!ins.error && ins.data) data = (data || []).concat([ins.data]);
+    }
     const list = data || [];
     document.getElementById("wsCodeList").innerHTML = list.length ? list.map(function (c) {
-      return '<div class="master-row"><span class="master-name"><span style="background:' + escapeHtml(c.color) + ';padding:2px 8px;border-radius:4px">' + escapeHtml(c.code) + "</span> " + escapeHtml(c.name) + (c.kind === "bath" ? "（入浴）" : "（分担）") + (c.active ? "" : "（無効）") + "</span>"
-        + '<span><button type="button" data-ws-edit="' + c.id + '">編集</button><button type="button" data-ws-up="' + c.id + '">▲</button><button type="button" data-ws-down="' + c.id + '">▼</button><button type="button" data-ws-toggle="' + c.id + '">' + (c.active ? "無効化" : "有効化") + '</button><button type="button" data-ws-del="' + c.id + '">削除</button></span></div>';
+      return '<div class="master-row"><span class="master-name"><span style="background:' + escapeHtml(c.color) + ';padding:2px 8px;border-radius:4px">' + escapeHtml(c.code) + "</span> " + escapeHtml(c.name) + (c.kind === "bath" ? "（入浴）" : "（分担）") + (warnCodes.indexOf(c.code) >= 0 ? "（未配置警告）" : "") + (c.active ? "" : "（無効）") + "</span>"
+        + '<span><button type="button" data-ws-edit="' + c.id + '">編集</button><button type="button" data-ws-up="' + c.id + '">▲</button><button type="button" data-ws-down="' + c.id + '">▼</button><button type="button" data-ws-warn="' + c.id + '">' + (warnCodes.indexOf(c.code) >= 0 ? "警告オフ" : "警告オン") + '</button><button type="button" data-ws-toggle="' + c.id + '">' + (c.active ? "無効化" : "有効化") + '</button><button type="button" data-ws-del="' + c.id + '">削除</button></span></div>';
     }).join("") : '<p class="subtitle">コードがありません。</p>';
     document.querySelectorAll("[data-ws-edit]").forEach(function (b) {
       b.addEventListener("click", async function () {
@@ -1517,6 +1524,15 @@
       b.addEventListener("click", async function () {
         const c = list.find(function (x) { return x.id === Number(b.dataset.wsToggle); });
         await db.from("ws_codes").update({ active: !c.active }).eq("id", c.id);
+        loadWsMaster();
+      });
+    });
+    document.querySelectorAll("[data-ws-warn]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const c = list.find(function (x) { return x.id === Number(b.dataset.wsWarn); });
+        const i = warnCodes.indexOf(c.code);
+        if (i >= 0) warnCodes.splice(i, 1); else warnCodes.push(c.code);
+        await db.from("app_settings").upsert({ key: "ws_warn_codes", value: JSON.stringify(warnCodes), updated_at: new Date().toISOString() });
         loadWsMaster();
       });
     });
