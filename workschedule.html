@@ -126,11 +126,12 @@
   #gridWrap.ws-editing .ws-cell { touch-action: none; }
   @page { size: A3 landscape; margin: 5mm; }
   .ws-table .ws-hour-start { border-left: 2px solid #555555; }
+  .ws-table .ws-gap-start { border-left: 4px double #555555; }
   #printMemo { display: none; }
   @media print {
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { background: #ffffff; padding: 0; font-size: 12px; }
-    .app-nav, .topbar, #offlineBanner, #idleBanner, #palette, #editToggleBtn, #printBtn, #copyPrevBtn, #prevDayBtn, #nextDayBtn, #todayBtn, #logBox, #breakCard, .logo-head, .subtitle, #wsWarn, #bathAssignRow, #leaderRow, #dateInput, label[for] { display: none !important; }
+    .app-nav, .topbar, #offlineBanner, #idleBanner, #palette, #editToggleBtn, #printBtn, #copyPrevBtn, #prevDayBtn, #nextDayBtn, #todayBtn, #logBox, #breakCard, .logo-head, .subtitle, #wsWarn, #bathAssignRow, #leaderRow, #dateInput, #viewModeRow, label[for] { display: none !important; }
     .card { border: none; box-shadow: none; margin: 0; padding: 2px 0; }
     #dayInfo { display: block !important; font-size: 16px; font-weight: bold; margin: 0 0 2px; }
     #todayInfo { font-size: 12px; padding: 4px 8px; margin: 2px 0; }
@@ -209,6 +210,7 @@
   <button type="button" id="tabStaff" class="active">職員分担</button>
 </div>
 <button type="button" id="editToggleBtn">編集モード：OFF（閲覧のみ）</button>
+<div id="viewModeRow" class="chip-row" style="margin-top:8px;align-items:center">表示区分 <button type="button" class="chip" data-view="all">全体（0:00〜24:00）</button><button type="button" class="chip" data-view="day">昼間（7:00〜19:00）</button><button type="button" class="chip" data-view="night">夜間（17:00〜翌9:00）</button></div>
   <div id="palette" class="chip-row" style="margin-top:8px"></div>
   <div id="codeLegend" style="display:none;font-size:9px;margin:4px 0"></div>
   <div id="bathAssignRow" style="display:none"><div>今日の入浴者（タップで選んで、職員の行を塗る）</div><div id="bathChips" class="chip-row"></div><p id="bathSelected" class="subtitle"></p><div>入浴時間 <button type="button" class="small-btn bath-dur active" data-dur="2">30分</button> <button type="button" class="small-btn bath-dur" data-dur="3">45分</button> <button type="button" class="small-btn bath-dur" data-dur="4">60分</button></div><label>入浴する入居者 <select id="bathResident"></select></label><label>風呂場（階） <select id="bathFloor"><option value="">自動（入居者の階）</option></select></label><div>臨時追加 <select id="bathExtraSelect"></select> <button type="button" class="small-btn" id="bathExtraAddBtn">今日だけ追加</button></div><div>振替・中止 <select id="bathSkipSelect"></select> <input type="text" id="bathSkipReason" placeholder="理由（例：体調不良で明日へ）"> <button type="button" class="small-btn" id="bathSkipBtn">今日は入らない</button></div></div>
@@ -429,6 +431,9 @@
   let painting = false;
   let strokeChanges = {};
   let currentTab = "staff";
+  let viewMode = "all";
+  try { viewMode = localStorage.getItem("ws_view_mode") || "all"; } catch (e) {}
+  if (["all", "day", "night"].indexOf(viewMode) < 0) viewMode = "all";
   const OFF_KINDS = ["希望休", "有給", "リフレッシュ休暇", "冬休み"];
   const KIND_SHORT = { "早番": "早", "日勤": "日", "遅番": "遅", "夜勤": "夜", "明け": "明", "研修": "研", "希望休": "休", "有給": "有", "リフレッシュ休暇": "リ", "冬休み": "冬" };
 
@@ -436,6 +441,21 @@
   function slotTime(slot) {
     const m = startMin + slot * 15;
     return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  }
+  function visibleSlots() {
+    const ranges = viewMode === "day" ? [[420, 1140]] : viewMode === "night" ? [[1020, 1440], [0, 540]] : null;
+    const out = [];
+    if (!ranges) { for (let s = 0; s < slotCount(); s++) out.push(s); return out; }
+    ranges.forEach(function (r) {
+      for (let s = 0; s < slotCount(); s++) {
+        const m = startMin + s * 15;
+        if (m >= r[0] && m < r[1]) out.push(s);
+      }
+    });
+    return out;
+  }
+  function viewModeLabel() {
+    return viewMode === "day" ? "昼間 7:00〜19:00" : viewMode === "night" ? "夜間 17:00〜翌9:00" : "全体 " + slotTime(0) + "〜" + slotTime(slotCount());
   }
   function activeCodes() { return currentTab === "bath" ? bathCodes : codes; }
   function activeCells() { return currentTab === "bath" ? bathCells : cells; }
@@ -634,24 +654,32 @@
   function renderGrid() {
     if (currentTab === "bath") { renderWeeklyGrid(); return; }
     const n = slotCount();
+    const vis = visibleSlots();
     const rowsData = activeRows();
     const cellMap = activeCells();
     let head = '<tr><th class="ws-staff">' + (currentTab === "bath" ? "入居者" : "職員") + "</th>";
-    for (let s = 0; s < n; s++) {
-      if (s % 4 === 0) head += '<th class="ws-hour" colspan="4">' + slotTime(s).slice(0, 2) + ":00</th>";
+    for (let i = 0; i < vis.length;) {
+      const s = vis[i];
+      const hour = Math.floor((startMin + s * 15) / 60);
+      let span = 0;
+      while (i + span < vis.length && Math.floor((startMin + vis[i + span] * 15) / 60) === hour) span++;
+      head += '<th class="ws-hour' + (i > 0 && vis[i] !== vis[i - 1] + 1 ? " ws-gap-start" : "") + '" colspan="' + span + '">' + slotTime(s).slice(0, 2) + ":00</th>";
+      i += span;
     }
     head += "</tr>";
     const rows = rowsData.map(function (p) {
       if (!editMode) {
         let brow = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + (p.leader ? '<span class="ws-leader">' + escapeHtml(p.leader) + "</span>" : "") + "</th>";
-        let s = 0;
-        while (s < n) {
+        let i = 0;
+        while (i < vis.length) {
+          const s = vis[i];
           const ch = cellMap[p.id + "|" + s] || "";
           const rn = cellResidents[p.id + "|" + s] || "";
           let span = 1;
-          while (s + span < n && (cellMap[p.id + "|" + (s + span)] || "") === ch && (cellResidents[p.id + "|" + (s + span)] || "") === rn && (bathFloors[p.id + "|" + (s + span)] || "") === (bathFloors[p.id + "|" + s] || "")) span++;
+          while (i + span < vis.length && vis[i + span] === s + span && (cellMap[p.id + "|" + (s + span)] || "") === ch && (cellResidents[p.id + "|" + (s + span)] || "") === rn && (bathFloors[p.id + "|" + (s + span)] || "") === (bathFloors[p.id + "|" + s] || "")) span++;
+          const gapCls = i > 0 && vis[i] !== vis[i - 1] + 1 ? " ws-gap-start" : "";
           if (!ch) {
-            brow += '<td class="' + (s % 4 === 0 ? "ws-hour-start" : "") + '" colspan="' + span + '" style="background-image:linear-gradient(to right, transparent calc(100% - 1px), #dddddd calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"></td>';
+            brow += '<td class="' + ((startMin + s * 15) % 60 === 0 ? "ws-hour-start" : "") + gapCls + '" colspan="' + span + '" style="background-image:linear-gradient(to right, transparent calc(100% - 1px), #dddddd calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"></td>';
           } else {
             let detail = "";
             if (ch === "入" && rn) {
@@ -664,29 +692,30 @@
               const c = codes.find(function (x) { return x.code === ch; });
               detail = c ? c.name : "";
             }
-            brow += '<td class="ws-block' + (s % 4 === 0 ? " ws-hour-start" : "") + '" colspan="' + span + '" style="background-color:' + codeColor(ch) + ';background-image:linear-gradient(to right, transparent calc(100% - 1px), rgba(0,0,0,0.18) calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"><div class="ws-block-code">' + escapeHtml(ch) + '</div><div class="ws-block-detail">' + escapeHtml(detail) + "</div></td>";
+            brow += '<td class="ws-block' + ((startMin + s * 15) % 60 === 0 ? " ws-hour-start" : "") + gapCls + '" colspan="' + span + '" style="background-color:' + codeColor(ch) + ';background-image:linear-gradient(to right, transparent calc(100% - 1px), rgba(0,0,0,0.18) calc(100% - 1px));background-size:calc(100% / ' + span + ') 100%"><div class="ws-block-code">' + escapeHtml(ch) + '</div><div class="ws-block-detail">' + escapeHtml(detail) + "</div></td>";
           }
-          s += span;
+          i += span;
         }
         return brow + "</tr>";
       }
       let row = '<tr' + (p.off ? ' class="ws-off"' : "") + '><th class="ws-staff" rowspan="2">' + escapeHtml(p.display) + (p.badge ? '<span class="ws-kind">' + escapeHtml(p.badge) + "</span>" : "") + (p.leader ? '<span class="ws-leader">' + escapeHtml(p.leader) + "</span>" : "") + "</th>";
-      for (let s = 0; s < n; s++) {
+      vis.forEach(function (s, vi) {
         const ch = cellMap[p.id + "|" + s] || "";
         const rn = cellResidents[p.id + "|" + s] || "";
-        row += '<td class="ws-cell' + (s % 4 === 0 ? " ws-hour-start" : "") + '" data-user="' + p.id + '" data-slot="' + s + '" title="' + escapeHtml(rn) + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
-      }
+        const gapCls = vi > 0 && vis[vi] !== vis[vi - 1] + 1 ? " ws-gap-start" : "";
+        row += '<td class="ws-cell' + ((startMin + s * 15) % 60 === 0 ? " ws-hour-start" : "") + gapCls + '" data-user="' + p.id + '" data-slot="' + s + '" title="' + escapeHtml(rn) + '" style="background:' + (ch ? codeColor(ch) : "#ffffff") + '">' + escapeHtml(ch) + "</td>";
+      });
       row += "</tr><tr>";
-      for (let s = 0; s < n; s++) {
+      vis.forEach(function (s, vi) {
         const rn = cellResidents[p.id + "|" + s] || "";
-        const prevRn = s > 0 ? (cellResidents[p.id + "|" + (s - 1)] || "") : "";
+        const prevRn = vi > 0 && vis[vi] === vis[vi - 1] + 1 ? (cellResidents[p.id + "|" + (s - 1)] || "") : "";
         let sub = "";
         if (rn && rn !== prevRn) {
           const floor = cellFloor(p.id + "|" + s, rn);
           sub = rn.replace(/^ダミー/, "") + (floor ? "・" + floor + "風呂" : "");
         }
         row += '<td class="ws-sub" style="background:' + (rn ? "#e0f2fe" : "#ffffff") + '">' + escapeHtml(sub) + "</td>";
-      }
+      });
       return row + "</tr>";
     }).join("");
     document.getElementById("gridBox").innerHTML = '<table class="ws-table">' + head + rows + "</table>";
@@ -703,7 +732,7 @@
     });
     const d = new Date(currentDate() + "T00:00:00");
     const youbi = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
-    document.getElementById("dayInfo").textContent = currentDate() + "（" + youbi + "） " + slotTime(0) + "〜" + slotTime(n) + " ／ " + (currentTab === "bath" ? "入居者 " + residents.length + "名" : "職員 " + roster.length + "名");
+    document.getElementById("dayInfo").textContent = currentDate() + "（" + youbi + "） " + viewModeLabel() + " ／ " + (currentTab === "bath" ? "入居者 " + residents.length + "名" : "職員 " + roster.length + "名");
     const warnEl = document.getElementById("wsWarn");
     if (warnEl && currentTab === "staff") {
       const wday = weekdayOf(currentDate());
@@ -1198,6 +1227,20 @@
     document.getElementById("gridWrap").classList.toggle("ws-editing", editMode);
     renderGrid();
   });
+  function renderViewModeButtons() {
+    document.querySelectorAll("#viewModeRow [data-view]").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.view === viewMode);
+    });
+  }
+  document.querySelectorAll("#viewModeRow [data-view]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      viewMode = b.dataset.view;
+      try { localStorage.setItem("ws_view_mode", viewMode); } catch (e) {}
+      renderViewModeButtons();
+      renderGrid();
+    });
+  });
+  renderViewModeButtons();
   document.getElementById("dateInput").addEventListener("change", loadAll);
   document.getElementById("prevDayBtn").addEventListener("click", function () { document.getElementById("dateInput").value = addDays(currentDate(), -1); loadAll(); });
   document.getElementById("nextDayBtn").addEventListener("click", function () { document.getElementById("dateInput").value = addDays(currentDate(), 1); loadAll(); });
